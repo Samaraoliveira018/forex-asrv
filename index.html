@@ -182,7 +182,7 @@
             <div class="asrv-card"><div class="flex items-center justify-between gap-3"><div><h3 class="asrv-section-title">Seu plano de hoje</h3><p id="home-checklist" class="asrv-page-subtitle">Checklist pendente</p></div><button class="asrv-btn asrv-btn--secondary asrv-btn--sm" onclick="switchTab('plan')">Abrir plano</button></div></div>
           </div>
           <div class="space-y-5">
-            <div class="asrv-card"><p class="asrv-kicker">Resultado de hoje</p><p class="asrv-today-result" id="home-result">US$ 0,00</p><p id="today-plan-status" class="asrv-page-subtitle"></p></div>
+            <div class="asrv-card"><p class="asrv-kicker">Resultado de hoje</p><p class="asrv-today-result" id="home-result">US$ 0,00</p><div class="grid grid-cols-2 gap-3 mt-3"><div><p class="asrv-page-subtitle">Perda sobre o capital inicial do dia</p><p id="home-loss-percent" class="font-semibold asrv-negative">0,00%</p></div><div><p class="asrv-page-subtitle">Ganho sobre o capital inicial do dia</p><p id="home-gain-percent" class="font-semibold asrv-positive">0,00%</p></div></div><p id="today-plan-status" class="asrv-page-subtitle"></p></div>
             <div class="asrv-card"><div class="flex items-center justify-between gap-3 mb-3"><h3 class="asrv-section-title">Hoje</h3><button class="asrv-btn asrv-btn--ghost asrv-btn--sm" onclick="switchTab('history')">Ver histórico</button></div><div id="home-trades"></div></div>
           </div>
         </div>
@@ -2327,6 +2327,13 @@ US$ 1 = R$ ${rateFormatter.format(rate)} · ${quoteDateFormatter.format(timestam
       document.getElementById('home-be-count').textContent = `BE não conta nos limites · ${counts.breakEvens} BE hoje`;
       const plan = dailyPlans.find(item => item.date === todayStr);
       const loss = grossDailyLoss(todayTrades);
+      const gain = todayTrades.reduce((sum, trade) => sum + Math.max(0, trade.pnl), 0);
+      const openingBalance = trades.reduce((balance, trade) => trade.date < todayStr ? balance + trade.pnl : balance, initialBalance);
+      const lossPct = openingBalance > 0 ? (loss / openingBalance) * 100 : 0;
+      const gainPct = openingBalance > 0 ? (gain / openingBalance) * 100 : 0;
+      const formatPct = value => isValueHidden ? '••••••' : `${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+      document.getElementById('home-loss-percent').textContent = formatPct(lossPct);
+      document.getElementById('home-gain-percent').textContent = formatPct(gainPct);
       const limit = lossLimitOn(todayStr);
       const limitStatus = (isValueHidden ? 'Limite diário: 25% do saldo de abertura.' : `Perda hoje: ${loss.toFixed(2)} de ${limit.toFixed(2)}.`) +
         (loss > 0 && loss >= limit ? ' Stop diário atingido.' : '');

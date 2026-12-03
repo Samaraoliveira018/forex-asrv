@@ -97,6 +97,21 @@ describe('JournalScreen (mobile)', () => {
     expect(screen.getByRole('button', { name: 'Abrir calendário' })).toBeTruthy();
   });
 
+  it('mostra ganhos e perdas em percentual sobre o capital de abertura do dia', async () => {
+    const currentDay = localToday();
+    const previous = new Date(`${currentDay}T00:00:00`);
+    previous.setDate(previous.getDate() - 1);
+    const previousDay = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}-${String(previous.getDate()).padStart(2, '0')}`;
+    const entries = [
+      createTrade({ ...trade, id: 'previous', date: previousDay, pnl: 18 }),
+      createTrade({ ...trade, id: 'loss', date: currentDay, pnl: -5 }),
+      createTrade({ ...trade, id: 'gain', date: currentDay, pnl: 12 }),
+    ];
+    await renderJournal({ trades: entries, initialBalance: 1000 });
+    expect(await screen.findByText('0.49%')).toBeTruthy();
+    expect(screen.getByText('1.18%')).toBeTruthy();
+  });
+
   it('registra uma nova operação pelo modal e atualiza a lista', async () => {
     const { fake } = await renderJournal();
 

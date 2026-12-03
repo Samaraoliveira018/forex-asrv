@@ -20,6 +20,20 @@ describe('Tela inicial simplificada', () => {
     expect(screen.getByText(/2 BE hoje/)).toBeInTheDocument();
     expect(snapshot.stats.balance).toBe(snapshot.initialBalance);
   });
+  it('mostra ganhos e perdas em percentual sobre o capital de abertura do dia', () => {
+    const currentDay = today();
+    const previous = new Date(`${currentDay}T00:00:00`);
+    previous.setDate(previous.getDate() - 1);
+    const previousDay = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}-${String(previous.getDate()).padStart(2, '0')}`;
+    const trades = [
+      createTrade({ id: 'previous', date: previousDay, asset: 'EURUSD', type: 'Compra', lots: 1, pnl: 18 }),
+      createTrade({ id: 'loss', date: currentDay, asset: 'GBPUSD', type: 'Compra', lots: 1, pnl: -5 }),
+      createTrade({ id: 'gain', date: currentDay, asset: 'XAUUSD', type: 'Compra', lots: 1, pnl: 12 }),
+    ];
+    render(<DailyHome snapshot={emptySnapshot(trades)} hidden={false} quote={undefined} {...callbacks} />);
+    expect(screen.getByText('0.49%')).toBeInTheDocument();
+    expect(screen.getByText('1.18%')).toBeInTheDocument();
+  });
   it('avisa ao segundo take e mantém o registro disponível', () => {
     const trades = [10, 0, 10].map((pnl, i) => createTrade({ id: String(i), date: today(), asset: `XAUUSD${i}`, type: 'Compra', lots: 1, pnl }));
     render(<DailyHome snapshot={emptySnapshot(trades)} hidden={true} quote={undefined} {...callbacks} />);

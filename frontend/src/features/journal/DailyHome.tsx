@@ -1,6 +1,6 @@
 import { dailyOutcomeCounts, formatBalanceInBrl, grossLoss, isBreakEven, type JournalSnapshot, type Trade, type UsdBrlQuote } from '@asrv/backend';
 import { Badge, Button, Card, ProgressBar } from '@asrv/design-system';
-import { money, signedMoney, today } from './format';
+import { money, percent, signedMoney, today } from './format';
 
 export interface DailyHomeProps {
   snapshot: JournalSnapshot;
@@ -20,6 +20,10 @@ export function DailyHome({ snapshot, hidden, quote, quoteUnavailable, onRefresh
   const trades = snapshot.trades.filter(trade => trade.date === today());
   const counts = dailyOutcomeCounts(trades);
   const losses = grossLoss(trades);
+  const gains = trades.reduce((sum, trade) => sum + Math.max(0, trade.pnl), 0);
+  const openingBalance = snapshot.stats.periods.daily.openingBalance;
+  const lossPct = openingBalance > 0 ? (losses / openingBalance) * 100 : 0;
+  const gainPct = openingBalance > 0 ? (gains / openingBalance) * 100 : 0;
   const stopped = counts.stops >= 2 || counts.takes >= 2 || (losses > 0 && losses >= snapshot.stats.dailyLossLimit);
   const checked = snapshot.dailyPlans.some(plan => plan.date === today());
   return <div className="asrv-daily-home space-y-6">
@@ -46,6 +50,7 @@ export function DailyHome({ snapshot, hidden, quote, quoteUnavailable, onRefresh
       </div>
       <div className="space-y-5">
         <Card ariaLabel="Resultado de hoje"><p className="asrv-kicker">Resultado de hoje</p><p className={`asrv-today-result ${snapshot.stats.periods.daily.pnl < 0 ? 'asrv-negative' : 'asrv-positive'}`}>{signedMoney(snapshot.stats.periods.daily.pnl, hidden)}</p>
+          <div className="grid grid-cols-2 gap-3 mt-3"><div><p className="asrv-page-subtitle">Perda sobre o capital inicial do dia</p><p className="font-semibold asrv-negative">{hidden ? '••••••' : percent(lossPct)}</p></div><div><p className="asrv-page-subtitle">Ganho sobre o capital inicial do dia</p><p className="font-semibold asrv-positive">{hidden ? '••••••' : percent(gainPct)}</p></div></div>
           <p className="asrv-page-subtitle">Perda diária: {money(losses, hidden)} de {money(snapshot.stats.dailyLossLimit, hidden)}</p>
           <ProgressBar label="Limite financeiro diário" value={losses} max={snapshot.stats.dailyLossLimit || 1} />
         </Card>

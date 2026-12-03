@@ -1,7 +1,7 @@
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { dailyOutcomeCounts, formatBalanceInBrl, grossLoss, isBreakEven, type JournalSnapshot, type Trade, type UsdBrlQuote } from '@asrv/backend';
 import { Badge, Button, Card, ProgressBar, colors, spacing } from '@asrv/design-system';
-import { money, signedMoney, today } from './format';
+import { money, percent, signedMoney, today } from './format';
 
 interface DailyHomeProps {
   snapshot: JournalSnapshot;
@@ -21,6 +21,10 @@ export function DailyHome({ snapshot, hidden, quote, quoteUnavailable, onRefresh
   const trades = snapshot.trades.filter(trade => trade.date === today());
   const counts = dailyOutcomeCounts(trades);
   const losses = grossLoss(trades);
+  const gains = trades.reduce((sum, trade) => sum + Math.max(0, trade.pnl), 0);
+  const openingBalance = snapshot.stats.periods.daily.openingBalance;
+  const lossPct = openingBalance > 0 ? (losses / openingBalance) * 100 : 0;
+  const gainPct = openingBalance > 0 ? (gains / openingBalance) * 100 : 0;
   const stopped = counts.stops >= 2 || counts.takes >= 2 || (losses > 0 && losses >= snapshot.stats.dailyLossLimit);
   const checked = snapshot.dailyPlans.some(plan => plan.date === today());
   return <View style={styles.screen}>
@@ -40,6 +44,7 @@ export function DailyHome({ snapshot, hidden, quote, quoteUnavailable, onRefresh
     <Button accessibilityLabel="Nova operação" fullWidth size="lg" onPress={onNewTrade}>+ Registrar operação</Button>
     <Text style={styles.note}>BE não conta nos limites · {counts.breakEvens} BE hoje</Text>
     <Card><View style={styles.row}><Text style={styles.muted}>Resultado de hoje</Text><Text style={[styles.result, { color: snapshot.stats.periods.daily.pnl < 0 ? colors.dangerText : colors.successText }]}>{signedMoney(snapshot.stats.periods.daily.pnl, hidden)}</Text></View>
+      <View style={styles.percentages}><View style={styles.percentageBlock}><Text style={styles.note}>Perda sobre o capital inicial do dia</Text><Text style={[styles.percent, { color: colors.dangerText }]}>{hidden ? '••••••' : percent(lossPct)}</Text></View><View style={styles.percentageBlock}><Text style={styles.note}>Ganho sobre o capital inicial do dia</Text><Text style={[styles.percent, { color: colors.successText }]}>{hidden ? '••••••' : percent(gainPct)}</Text></View></View>
       <Text style={styles.note}>Perda diária: {money(losses, hidden)} de {money(snapshot.stats.dailyLossLimit, hidden)}</Text>
       <ProgressBar label="Limite financeiro diário" value={losses} max={snapshot.stats.dailyLossLimit || 1} />
     </Card>
@@ -70,6 +75,9 @@ const styles = StyleSheet.create({
   notice: { color: colors.warningText, fontSize: 13, lineHeight: 20 },
   title: { color: colors.text, fontSize: 19, fontWeight: '600' },
   result: { fontSize: 18, fontWeight: '600' },
+  percentages: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  percentageBlock: { flex: 1, gap: 4 },
+  percent: { fontSize: 16, fontWeight: '700' },
   trade: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
   asset: { color: colors.text, fontSize: 14, fontWeight: '600' },
   tradeValue: { fontSize: 14, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
