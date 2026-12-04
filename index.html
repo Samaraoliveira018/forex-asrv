@@ -356,7 +356,7 @@
       <!-- TAB 3: PLANO OPERACIONAL -->
       <section id="tab-plan" class="tab-content hidden space-y-6">
         <h2 class="asrv-page-title">Plano Operacional</h2>
-        <p class="asrv-page-subtitle">Encerre após 2 stops ou 2 takes no dia, somando dia e noite. Breakeven (valor absoluto menor que US$ 2) não conta nos limites. Atingir 25% de perda do saldo de abertura zera a ofensiva. Registros fora da gestão zeram a ofensiva.</p>
+        <p class="asrv-page-subtitle">Encerre após 2 stops ou 2 takes no dia, somando dia e noite. Breakeven (valor absoluto menor que US$ 2) não conta nos limites. Atingir 40% de perda do saldo de abertura zera a ofensiva. Registros fora da gestão zeram a ofensiva.</p>
         <!-- METAS DE OFENSIVA (DUOLINGO STYLE METAS) -->
         <div class="asrv-streak space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1669,7 +1669,7 @@
     }
 
     function dailyLossLimit(openingBalance) {
-      return Math.round(Math.max(0, openingBalance) * 25 + 1e-8) / 100;
+      return Math.round(Math.max(0, openingBalance) * 40 + 1e-8) / 100;
     }
 
     function lossLimitOn(date, excludedId) {
@@ -2335,7 +2335,7 @@ US$ 1 = R$ ${rateFormatter.format(rate)} · ${quoteDateFormatter.format(timestam
       document.getElementById('home-loss-percent').textContent = formatPct(lossPct);
       document.getElementById('home-gain-percent').textContent = formatPct(gainPct);
       const limit = lossLimitOn(todayStr);
-      const limitStatus = (isValueHidden ? 'Limite diário: 25% do saldo de abertura.' : `Perda hoje: ${loss.toFixed(2)} de ${limit.toFixed(2)}.`) +
+      const limitStatus = (isValueHidden ? 'Limite diário: 40% do saldo de abertura.' : `Perda hoje: ${loss.toFixed(2)} de ${limit.toFixed(2)}.`) +
         (loss > 0 && loss >= limit ? ' Stop diário atingido.' : '');
       document.getElementById('today-plan-status').innerText = limitStatus;
       document.getElementById('home-checklist').textContent = plan ? 'Checklist salvo.' : 'Reserve um momento para o checklist.';

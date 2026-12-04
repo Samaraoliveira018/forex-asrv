@@ -28,8 +28,8 @@ describe('ofensiva', () => {
     expect(result).toEqual({ streak: 5, violations: [] });
   });
 
-  it('soma perdas da data, incluindo taxas do break even, e zera no limite exato', () => {
-    const input = { trades: [trade({ pnl: -24.9 }), trade({ pnl: -0.1 })], noTradeDays: [], initialBalance: 100 };
+  it('mantém a ofensiva abaixo de 40% e zera ao atingir exatamente 40% de perda', () => {
+    const input = { trades: [trade({ pnl: -39.9 }), trade({ pnl: -0.1 })], noTradeDays: [], initialBalance: 100 };
     expect(evaluateDiscipline({ ...input, initialBalance: 100.04 }).streak).toBe(1);
     const result = evaluateDiscipline(input);
     expect(result.streak).toBe(0);
