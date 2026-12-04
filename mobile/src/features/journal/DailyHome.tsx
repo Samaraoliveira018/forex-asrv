@@ -40,7 +40,7 @@ export function DailyHome({ snapshot, hidden, quote, quoteUnavailable, onRefresh
       <Badge tone={counts.stops >= 2 ? 'danger' : 'neutral'} pill>Stop Loss: {counts.stops}/2</Badge>
       <Badge tone={counts.takes >= 2 ? 'success' : 'neutral'} pill>Take Profit: {counts.takes}/2</Badge>
     </View>
-    {stopped && <Text style={styles.notice} accessibilityLiveRegion="polite">Meta ou stop diário atingido. Encerre por hoje. Você pode registrar operações já realizadas.</Text>}
+    {stopped && <Text style={styles.notice} accessibilityLiveRegion="polite">Limite diário atingido. Encerre por hoje. A ofensiva só zera no 3º stop/take ou no limite financeiro.</Text>}
     <Button accessibilityLabel="Nova operação" fullWidth size="lg" onPress={onNewTrade}>+ Registrar operação</Button>
     <Text style={styles.note}>BE não conta nos limites · {counts.breakEvens} BE hoje</Text>
     <Card><View style={styles.row}><Text style={styles.muted}>Resultado de hoje</Text><Text style={[styles.result, { color: snapshot.stats.periods.daily.pnl < 0 ? colors.dangerText : colors.successText }]}>{signedMoney(snapshot.stats.periods.daily.pnl, hidden)}</Text></View>

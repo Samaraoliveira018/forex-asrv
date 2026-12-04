@@ -1,7 +1,7 @@
 import { isBreakEven, isStop } from './trade';
 
 export const OFFENSIVE_INTERVAL = 30;
-/** Limite por resultado: stops e takes têm contadores independentes. */
+/** Limite por resultado: stops e takes têm contadores independentes; o terceiro zera a ofensiva. */
 export const MAX_DAILY_TRADES = 2;
 
 export function dailyOutcomeCounts(trades: readonly { pnl: number }[]) {
@@ -11,15 +11,8 @@ export function dailyOutcomeCounts(trades: readonly { pnl: number }[]) {
 }
 
 export function outcomeLimitExceeded(trades: readonly { pnl: number }[]): boolean {
-  let stops = 0;
-  let takes = 0;
-  for (const trade of trades) {
-    if (isBreakEven(trade.pnl)) continue;
-    if (stops >= MAX_DAILY_TRADES || takes >= MAX_DAILY_TRADES) return true;
-    if (isStop(trade.pnl)) stops += 1;
-    else takes += 1;
-  }
-  return false;
+  const { stops, takes } = dailyOutcomeCounts(trades);
+  return stops > MAX_DAILY_TRADES || takes > MAX_DAILY_TRADES;
 }
 
 export function dailyLossLimit(openingBalance: number): number {

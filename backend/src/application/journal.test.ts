@@ -222,10 +222,20 @@ describe('createJournalService', () => {
     expect((await service.list()).discipline).toEqual({ streak: 1, violations: [] });
     const third = await service.saveTrade({ ...input, asset: 'UKOUSD', pnl: -9.39 });
     expect(third).toMatchObject({ synced: true, trade: { asset: 'UKOUSD', pnl: -9.39 } });
-    expect(third.warnings).toContain('Operação após 2 stops ou 2 takes. A ofensiva reinicia no próximo dia válido.');
+    expect(third.warnings).toContain('Terceiro stop ou terceiro take no dia. A ofensiva reinicia no próximo dia válido.');
     expect((await service.list()).discipline).toMatchObject({ streak: 0, violations: [{ kind: 'DAILY_TRADE_LIMIT', date: input.date }] });
     await service.saveTrade({ ...input, date: '2026-10-22' });
     expect((await service.list()).discipline.streak).toBe(1);
+  });
+
+  it('não zera a ofensiva quando um take é registrado após dois stops', async () => {
+    const { service } = setup();
+    await service.saveTrade({ ...input, pnl: -5 });
+    await service.saveTrade({ ...input, pnl: -5 });
+    const take = await service.saveTrade({ ...input, pnl: 10 });
+    expect(take.warnings).toContain('Dois stops registrados. Encerre as operações do dia.');
+    expect(take.warnings.join(' ')).not.toContain('Terceiro');
+    expect((await service.list()).discipline).toEqual({ streak: 1, violations: [] });
   });
 
   it.each([['day', 'night'], ['night', 'day']] as const)('exclui breakeven em %s e %s do limite diário', async (first, second) => {
@@ -244,17 +254,17 @@ describe('createJournalService', () => {
     expect((await service.list()).discipline).toEqual({ streak: 2, violations: [] });
   });
 
-  it('avisa e zera a ofensiva aos 25%, mantendo o registro disponível', async () => {
+  it('avisa e zera a ofensiva aos 40%, mantendo o registro disponível', async () => {
     const { service } = setup();
     await service.saveDailyPlan({ date: input.date, lossLimit: 10, answers: { sleep: true, trend: 'Alta' } });
     await service.saveDailyPlan({ date: '2026-10-22', lossLimit: 20, answers: { sleep: false } });
     await service.saveTrade({ ...input, date: '2026-10-20', pnl: 200 });
-    const first = await service.saveTrade({ ...input, pnl: -120 });
+    const first = await service.saveTrade({ ...input, pnl: -200 });
     expect(first.warnings).toEqual([]);
-    const stop = await service.saveTrade({ ...input, pnl: -180 });
+    const stop = await service.saveTrade({ ...input, pnl: -300 });
     expect(stop.warnings[0]).toMatch(/Limite de perda diária atingido/);
     expect((await service.list()).discipline.streak).toBe(0);
-    const nextDay = await service.saveTrade({ ...input, date: '2026-10-22', pnl: -225 });
+    const nextDay = await service.saveTrade({ ...input, date: '2026-10-22', pnl: -300 });
     expect(nextDay.warnings[0]).toMatch(/Limite de perda diária atingido/);
     const afterStop = await service.saveTrade({ ...input, date: '2026-10-22', pnl: 10, session: 'night' });
     expect(afterStop).toMatchObject({ synced: true, warnings: ['Limite de perda diária atingido. A ofensiva foi zerada. Encerre as operações do dia.'] });

@@ -177,10 +177,8 @@ export function createJournalService(deps: JournalDeps): JournalService {
         }
         if (job.op === 'deleteTrade') existingTrades.delete(job.id);
       }
-      const previous = existingTrades.get(trade.id);
       const otherTrades = [...existingTrades.values()].filter(item => item.id !== trade.id);
       const sameDay = otherTrades.filter(item => item.date === trade.date);
-      const addsToDay = previous?.date !== trade.date;
       const limit = initialBalance === null
         ? null
         : dailyLossLimit(openingBalanceOn(otherTrades, initialBalance, trade.date));
@@ -193,10 +191,8 @@ export function createJournalService(deps: JournalDeps): JournalService {
       const counts = dailyOutcomeCounts(dayTrades);
       if (counts.stops >= 2) warnings.push('Dois stops registrados. Encerre as operações do dia.');
       if (counts.takes >= 2) warnings.push('Dois takes registrados. Encerre as operações do dia.');
-      const orderedDay = addsToDay ? dayTrades : [...existingTrades.values()]
-        .filter(item => item.date === trade.date).map(item => item.id === trade.id ? trade : item);
-      if (outcomeLimitExceeded(orderedDay)) {
-        warnings.push('Operação após 2 stops ou 2 takes. A ofensiva reinicia no próximo dia válido.');
+      if (outcomeLimitExceeded(dayTrades)) {
+        warnings.push('Terceiro stop ou terceiro take no dia. A ofensiva reinicia no próximo dia válido.');
       }
 
       if (typeof screenshotDataUrl === 'string') {

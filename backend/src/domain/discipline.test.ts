@@ -13,10 +13,23 @@ describe('ofensiva', () => {
     expect(result).toEqual({ streak: 2, violations: [] });
   });
 
-  it('mantém a ofensiva zerada após o stop de perda, mesmo em outra sessão', () => {
-    const result = evaluateDiscipline({ trades: [trade({ pnl: -12.5 }), trade({ pnl: -12.5 }), trade({ pnl: 0, session: 'night' }), trade(), trade()], noTradeDays: [], initialBalance: 100 });
+  it('não zera a ofensiva com dois stops e um take depois', () => {
+    const result = evaluateDiscipline({
+      trades: [trade({ pnl: -12.5 }), trade({ pnl: -12.5 }), trade({ pnl: 10 })],
+      noTradeDays: [],
+      initialBalance: 1000,
+    });
+    expect(result).toEqual({ streak: 1, violations: [] });
+  });
+
+  it('zera a ofensiva no terceiro stop do dia', () => {
+    const result = evaluateDiscipline({
+      trades: [trade({ pnl: -12.5 }), trade({ pnl: -12.5 }), trade({ pnl: -12.5 })],
+      noTradeDays: [],
+      initialBalance: 1000,
+    });
     expect(result.streak).toBe(0);
-    expect(result.violations.map(item => item.kind)).toEqual(['DAILY_TRADE_LIMIT', 'LOSS_OVER_LIMIT']);
+    expect(result.violations.map(item => item.kind)).toEqual(['DAILY_TRADE_LIMIT']);
   });
 
   it('conta operações do sábado e domingo na ofensiva', () => {
@@ -43,11 +56,13 @@ describe('ofensiva', () => {
 });
 
 it.each([
-  [[1, -1.99, 0, 10, -2, 15], false], // 2 takes + 1 stop, diversos BE: para no segundo take.
-  [[10, 0, 10], false],
-  [[-2, 1.99, -2], false],
-  [[10, -2, 10, -2], true], // Nova entrada após o segundo take.
-  [[-2, 0, -2, 10], true],
+  [[10, 0, 10], false], // Dois takes: limite atingido, mas ainda não zerou.
+  [[-2, 1.99, -2], false], // Dois stops: limite atingido, mas ainda não zerou.
+  [[-2, 0, -2, 10], false], // Dois stops + um take depois: não zera a ofensiva.
+  [[10, -2, 10, -2], false], // Dois takes + dois stops: limites atingidos, ainda sem violação.
+  [[1, -1.99, 0, 10, -2, 15], false], // 1, -1.99 e 0 são BE; sobram dois takes e um stop.
+  [[10, 0, 10, 15], true], // Terceiro take.
+  [[-2, 0, -2, -2], true], // Terceiro stop.
   [[10, 10, -1, 1], false], // BE nunca conta nos limites de resultado.
 ] as const)('limites por resultado na sequência %j', (results, broken) => {
   const input = { trades: results.map(pnl => trade({ pnl })), noTradeDays: [], initialBalance: 1000 };

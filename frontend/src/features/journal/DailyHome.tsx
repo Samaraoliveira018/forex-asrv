@@ -42,7 +42,7 @@ export function DailyHome({ snapshot, hidden, quote, quoteUnavailable, onRefresh
           <Badge tone={counts.stops >= 2 ? 'danger' : 'neutral'} pill>Stop Loss: {counts.stops}/2</Badge>
           <Badge tone={counts.takes >= 2 ? 'success' : 'neutral'} pill>Take Profit: {counts.takes}/2</Badge>
         </div>
-        {stopped && <p className="asrv-stop-notice" role="status">Meta ou stop diário atingido. Encerre por hoje. Você pode registrar operações já realizadas.</p>}
+        {stopped && <p className="asrv-stop-notice" role="status">Limite diário atingido. Encerre por hoje. A ofensiva só zera no 3º stop/take ou no limite financeiro.</p>}
         <Button aria-label="Nova operação" className="asrv-register" onClick={onNewTrade}>+ Registrar operação</Button>
         <p className="asrv-kicker">BE não conta nos limites · {counts.breakEvens} BE hoje</p>
         <Card ariaLabel="Plano de hoje"><div className="flex items-center justify-between gap-3"><div><h2 className="asrv-section-title">Seu plano de hoje</h2><p className="asrv-page-subtitle">{checked ? 'Checklist salvo. Continue seguindo seu plano.' : 'Reserve um momento para o checklist.'}</p></div>

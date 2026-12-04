@@ -176,7 +176,7 @@
           <div class="space-y-5">
             <div class="asrv-card asrv-balance-hero" aria-label="Saldo atual"><p class="asrv-kicker">Saldo atual</p><p class="asrv-balance-hero__value" id="kpi-total-balance">US$ 0,00</p><p id="kpi-balance-brl" class="asrv-conversion" aria-live="polite">Buscando cotação USD/BRL…</p><span id="kpi-return-pct" class="hidden" style="display:none"></span><button class="asrv-btn asrv-btn--ghost asrv-btn--sm" onclick="refreshUsdBrlQuote()">Atualizar cotação</button><a id="quote-attribution" class="hidden asrv-kicker underline" href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates by ExchangeRate-API</a></div>
             <div class="asrv-daily-counters"><div class="asrv-badge asrv-badge--neutral asrv-badge--pill">Operações hoje: <span id="today-total-trades">0</span></div><div id="today-stop-loss" class="asrv-badge asrv-badge--neutral asrv-badge--pill" aria-live="polite">Stop Loss: 0/2</div><div id="today-take-profit" class="asrv-badge asrv-badge--neutral asrv-badge--pill" aria-live="polite">Take Profit: 0/2</div></div>
-            <p id="home-stop-notice" class="asrv-stop-notice hidden" role="status">Meta ou stop diário atingido. Encerre por hoje. Você pode registrar operações já realizadas.</p>
+            <p id="home-stop-notice" class="asrv-stop-notice hidden" role="status">Limite diário atingido. Encerre por hoje. A ofensiva só zera no 3º stop/take ou no limite financeiro.</p>
             <button class="asrv-btn asrv-btn--primary asrv-register" onclick="openModal()">+ Registrar operação</button>
             <p class="asrv-kicker" id="home-be-count">BE não conta nos limites</p>
             <div class="asrv-card"><div class="flex items-center justify-between gap-3"><div><h3 class="asrv-section-title">Seu plano de hoje</h3><p id="home-checklist" class="asrv-page-subtitle">Checklist pendente</p></div><button class="asrv-btn asrv-btn--secondary asrv-btn--sm" onclick="switchTab('plan')">Abrir plano</button></div></div>
@@ -356,7 +356,7 @@
       <!-- TAB 3: PLANO OPERACIONAL -->
       <section id="tab-plan" class="tab-content hidden space-y-6">
         <h2 class="asrv-page-title">Plano Operacional</h2>
-        <p class="asrv-page-subtitle">Encerre após 2 stops ou 2 takes no dia, somando dia e noite. Breakeven (valor absoluto menor que US$ 2) não conta nos limites. Atingir 40% de perda do saldo de abertura zera a ofensiva. Registros fora da gestão zeram a ofensiva.</p>
+        <p class="asrv-page-subtitle">Encerre após 2 stops ou 2 takes no dia, somando dia e noite. Breakeven (valor absoluto menor que US$ 2) não conta nos limites. O terceiro stop ou terceiro take zera a ofensiva. Atingir 40% de perda do saldo de abertura também zera.</p>
         <!-- METAS DE OFENSIVA (DUOLINGO STYLE METAS) -->
         <div class="asrv-streak space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -885,13 +885,8 @@
       return { operations: list.length, stops, takes: counted.length - stops, breakEvens: list.length - counted.length };
     }
     function outcomeLimitExceeded(list) {
-      let stops = 0, takes = 0;
-      for (const t of list) {
-        if (isBreakEven(t.pnl)) continue;
-        if (stops >= 2 || takes >= 2) return true;
-        if (isStop(t.pnl)) stops++; else takes++;
-      }
-      return false;
+      const counts = dailyOutcomeCounts(list);
+      return counts.stops > MAX_DAILY_TRADES || counts.takes > MAX_DAILY_TRADES;
     }
 
     // Histórico sempre do mais recente para o mais antigo (empate: último registrado primeiro).
@@ -2092,7 +2087,7 @@ function parseSimulationNumber(value) {
       if (counts.stops >= 2) alert('Dois stops registrados. Encerre as operações do dia.');
       if (counts.takes >= 2) alert('Dois takes registrados. Encerre as operações do dia.');
       if (outcomeLimitExceeded(trades.filter(t => t.date === date))) {
-        alert('Operação após 2 stops ou 2 takes. A ofensiva reinicia no próximo dia válido.');
+        alert('Terceiro stop ou terceiro take no dia. A ofensiva reinicia no próximo dia válido.');
       }
       saveData();
       if (shotDataUrl) await queueCloud('uploadScreenshot', { id: savedTrade.id, dataUrl: shotDataUrl });

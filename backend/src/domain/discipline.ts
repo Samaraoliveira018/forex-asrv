@@ -33,7 +33,7 @@ export function evaluateDiscipline(input: DisciplineInput): DisciplineResult {
   let balance = input.initialBalance;
   for (const [date, trades] of [...tradesByDate].sort(([a], [b]) => a.localeCompare(b))) {
     if (outcomeLimitExceeded(trades)) {
-      violations.push({ kind: 'DAILY_TRADE_LIMIT', date, message: `Operação após 2 stops ou 2 takes em ${date}. Breakeven não conta.` });
+      violations.push({ kind: 'DAILY_TRADE_LIMIT', date, message: `Terceiro stop ou terceiro take em ${date}. Breakeven não conta.` });
     }
     const limit = dailyLossLimit(balance);
     const loss = grossLoss(trades);

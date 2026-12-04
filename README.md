@@ -2,7 +2,7 @@
 
 Diário de trading com checklist operacional por data, limite de perda configurável e
 ofensivas de 30 em 30 dias. O contador inclui todas as operações. As operações de cada dia útil ficam na mesma sessão e
-duas perdas consecutivas encerram o dia. Uma operação de fim de semana registrada como quebra reinicia a ofensiva.
+dois stops ou dois takes encerram o dia; o terceiro stop ou take zera a ofensiva. Uma operação de fim de semana registrada como quebra reinicia a ofensiva.
 Cada operação pode levar um **print** (foto ou captura de tela). Os dados ficam no Supabase
 (fonte da verdade) e o cliente mantém uma fila offline.
 
@@ -165,8 +165,9 @@ no menu de ações. O histórico mantém calendário e resultados por dia, seman
 
 A gestão diária soma manhã e noite: encerra ao atingir **2 stops ou 2 takes**.
 O total de operações inclui breakevens (`abs(pnl) < US$ 2`). Exemplo: 1 stop + 1 take ainda permite uma operação;
-2 takes encerram o dia. BE não conta para os limites de resultado e mantém seu
-valor real no saldo e no cálculo da perda financeira. O stop financeiro é de 25% do saldo de abertura do dia. A ofensiva zera ao atingir
+2 takes encerram o dia. A ofensiva só zera no **terceiro stop ou terceiro take**; um take depois de dois stops não zera.
+BE não conta para os limites de resultado e mantém seu
+valor real no saldo e no cálculo da perda financeira. O stop financeiro é de 40% do saldo de abertura do dia. A ofensiva zera ao atingir
 ou ultrapassar esse limite. O registro permanece disponível para refletir o ocorrido.
 
 A conversão USD/BRL consulta AwesomeAPI a cada minuto. Em caso de falha, usa uma
