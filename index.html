@@ -2500,12 +2500,19 @@ function parseSimulationNumber(value) {
       list.innerHTML = dashboardLayout.map((item, index) => {
         const id = item.id;
         const label = dashboardCardLabels[id];
-        return '<div draggable="true" ondragstart="startDashboardCardDrag(event, \'\' + id + '\')" ondragover="event.preventDefault()" ondrop="dropDashboardCard(event, \'\' + id + '\')" ondragend="dashboardDraggingCard=null" class="flex flex-wrap items-center gap-3 rounded-lg border border-brand-border bg-gray-900/70 p-3 ' + (item.visible ? '' : 'opacity-50') + '">' +
-          '<span class="cursor-grab text-slate-500"><i class="fa-solid fa-grip-vertical"></i></span><span class="min-w-0 flex-1 text-sm font-semibold">' + label + '</span>' +
-          '<div class="flex items-center gap-1"><button type="button" aria-label="Tamanho 1 para ' + label + '" aria-pressed="' + (item.size === 1) + '" class="rounded px-2.5 py-1 text-xs font-bold ' + (item.size === 1 ? 'bg-blue-600 text-white' : 'bg-gray-700 text-slate-300') + '" onclick="resizeDashboardCard(\'' + id + '\',1)">1</button>' +
-          '<button type="button" aria-label="Tamanho 2 para ' + label + '" aria-pressed="' + (item.size === 2) + '" class="rounded px-2.5 py-1 text-xs font-bold ' + (item.size === 2 ? 'bg-blue-600 text-white' : 'bg-gray-700 text-slate-300') + '" onclick="resizeDashboardCard(\'' + id + '\',2)">2</button></div>' +
-          '<button type="button" aria-label="' + (item.visible ? 'Ocultar ' : 'Mostrar ') + label + '" class="rounded p-2 text-blue-300" onclick="toggleDashboardCard(\'' + id + '\')"><i class="fa-solid ' + (item.visible ? 'fa-eye' : 'fa-eye-slash') + '"></i></button>' +
-          '<div class="flex gap-1"><button type="button" aria-label="Mover ' + label + ' para cima" ' + (index === 0 ? 'disabled' : '') + ' class="rounded px-2 py-1 text-xs text-slate-300 disabled:opacity-30" onclick="moveDashboardCard(\'' + id + '\',-1)">↑</button><button type="button" aria-label="Mover ' + label + ' para baixo" ' + (index === dashboardLayout.length - 1 ? 'disabled' : '') + ' class="rounded px-2 py-1 text-xs text-slate-300 disabled:opacity-30" onclick="moveDashboardCard(\'' + id + '\',1)">↓</button></div></div>';
+        return `<div draggable="true" ondragstart="startDashboardCardDrag(event, '${id}')" ondragover="event.preventDefault()" ondrop="dropDashboardCard(event, '${id}')" ondragend="dashboardDraggingCard=null" class="flex flex-wrap items-center gap-3 rounded-lg border border-brand-border bg-gray-900/70 p-3 ${item.visible ? '' : 'opacity-50'}">
+          <span class="cursor-grab text-slate-500"><i class="fa-solid fa-grip-vertical"></i></span>
+          <span class="min-w-0 flex-1 text-sm font-semibold">${label}</span>
+          <div class="flex items-center gap-1">
+            <button type="button" aria-label="Tamanho 1 para ${label}" aria-pressed="${item.size === 1}" class="rounded px-2.5 py-1 text-xs font-bold ${item.size === 1 ? 'bg-blue-600 text-white' : 'bg-gray-700 text-slate-300'}" onclick="resizeDashboardCard('${id}',1)">1</button>
+            <button type="button" aria-label="Tamanho 2 para ${label}" aria-pressed="${item.size === 2}" class="rounded px-2.5 py-1 text-xs font-bold ${item.size === 2 ? 'bg-blue-600 text-white' : 'bg-gray-700 text-slate-300'}" onclick="resizeDashboardCard('${id}',2)">2</button>
+          </div>
+          <button type="button" aria-label="${item.visible ? 'Ocultar ' : 'Mostrar '}${label}" class="rounded p-2 text-blue-300" onclick="toggleDashboardCard('${id}')"><i class="fa-solid ${item.visible ? 'fa-eye' : 'fa-eye-slash'}"></i></button>
+          <div class="flex gap-1">
+            <button type="button" aria-label="Mover ${label} para cima" ${index === 0 ? 'disabled' : ''} class="rounded px-2 py-1 text-xs text-slate-300 disabled:opacity-30" onclick="moveDashboardCard('${id}',-1)">↑</button>
+            <button type="button" aria-label="Mover ${label} para baixo" ${index === dashboardLayout.length - 1 ? 'disabled' : ''} class="rounded px-2 py-1 text-xs text-slate-300 disabled:opacity-30" onclick="moveDashboardCard('${id}',1)">↓</button>
+          </div>
+        </div>`;
       }).join('');
     }
 
