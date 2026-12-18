@@ -903,6 +903,38 @@
     let currentMarket = 'internacional';
     let currentView = 'grid';
     let isValueHidden = false;
+    const dashboardCardLabels = {
+      goal: 'Meta do capital',
+      activity: 'Operações por período',
+      recovery: 'Recuperação',
+      winLoss: 'Ganho/Perda média',
+      riskReturn: 'Risco/Retorno',
+      drawdown: 'Drawdown',
+      consistency: 'Consistência',
+      discipline: 'Disciplina do plano',
+      sessions: 'Sessões de mercado',
+      weekdays: 'Análise por dia da semana',
+      assets: 'Desempenho por ativo',
+      equity: 'Evolução do resultado'
+    };
+    const dashboardCardDefaults = [
+      { id: 'goal', visible: true, size: 1 },
+      { id: 'activity', visible: true, size: 1 },
+      { id: 'recovery', visible: true, size: 1 },
+      { id: 'winLoss', visible: true, size: 1 },
+      { id: 'riskReturn', visible: true, size: 1 },
+      { id: 'drawdown', visible: true, size: 1 },
+      { id: 'consistency', visible: true, size: 1 },
+      { id: 'discipline', visible: true, size: 1 },
+      { id: 'sessions', visible: true, size: 1 },
+      { id: 'weekdays', visible: true, size: 2 },
+      { id: 'assets', visible: true, size: 2 },
+      { id: 'equity', visible: true, size: 2 }
+    ];
+    let dashboardGoal = readDashboardGoal();
+    let dashboardLayout = readDashboardLayout();
+    let dashboardDraggingCard = null;
+    let dashboardEquityChartInstance = null;
     let usdBrlQuote;
     let quoteUnavailable = false;
     let quoteTimer;
