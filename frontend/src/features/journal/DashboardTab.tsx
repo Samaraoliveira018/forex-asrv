@@ -7,7 +7,7 @@ import { summarizeDashboardTrades } from './dashboardAnalytics';
 type Period = 'all' | 'today' | 'week' | '7d' | '30d' | 'month' | 'custom';
 type SessionFilter = 'all' | 'day' | 'night';
 type ResultFilter = 'all' | 'win' | 'loss' | 'be';
-type DashboardCardId = 'goal' | 'activity' | 'recovery' | 'winLoss' | 'riskReturn' | 'drawdown' | 'consistency' | 'sessions' | 'weekdays' | 'assets' | 'equity';
+type DashboardCardId = 'goal' | 'activity' | 'recovery' | 'winLoss' | 'riskReturn' | 'drawdown' | 'consistency' | 'discipline' | 'sessions' | 'weekdays' | 'assets' | 'equity';
 
 interface DashboardCardConfig {
   id: DashboardCardId;
@@ -25,6 +25,7 @@ const CARD_LABELS: Record<DashboardCardId, string> = {
   riskReturn: 'Risco/Retorno',
   drawdown: 'Drawdown',
   consistency: 'Consistência',
+  discipline: 'Disciplina do plano',
   sessions: 'Sessões de mercado',
   weekdays: 'Análise por dia da semana',
   assets: 'Desempenho por ativo',
@@ -38,6 +39,7 @@ const DEFAULT_LAYOUT: DashboardCardConfig[] = [
   { id: 'riskReturn', visible: true, size: 1 },
   { id: 'drawdown', visible: true, size: 1 },
   { id: 'consistency', visible: true, size: 1 },
+  { id: 'discipline', visible: true, size: 1 },
   { id: 'sessions', visible: true, size: 1 },
   { id: 'weekdays', visible: true, size: 2 },
   { id: 'assets', visible: true, size: 2 },
@@ -109,6 +111,10 @@ export function DashboardTab({
   const goalProgress = hasGoal ? Math.max(0, Math.min(100, (currentCapital / goal) * 100)) : 0;
   const weekStart = startOfWeek(todayISO);
   const monthStart = todayISO.slice(0, 7) + '-01';
+  const periodPlans = snapshot.dailyPlans.filter((plan) => (!range.start || plan.date >= range.start) && (!range.end || plan.date <= range.end));
+  const evaluatedPlans = periodPlans.filter((plan) => typeof plan.answers.riskFollowed === 'boolean' && typeof plan.answers.planFollowed === 'boolean');
+  const followedPlans = evaluatedPlans.filter((plan) => plan.answers.riskFollowed === true && plan.answers.planFollowed === true).length;
+  const planAdherence = evaluatedPlans.length ? (followedPlans / evaluatedPlans.length) * 100 : null;
   const activity = {
     today: filteredTrades.filter((trade) => trade.date === todayISO).length,
     week: filteredTrades.filter((trade) => trade.date >= weekStart && trade.date <= todayISO).length,
@@ -229,6 +235,17 @@ export function DashboardTab({
           <Panel title="Consistência" subtitle="Cada dia operado é contado uma única vez, pelo resultado líquido do dia.">
             <div className="flex items-end justify-between gap-3"><div><p className="text-xs text-slate-400">Dias positivos</p><p className="text-3xl font-bold text-emerald-300">{analytics.positiveDays}/{analytics.activeDays}</p></div><p className="text-2xl font-bold text-white">{analytics.activeDays ? formatPercent((analytics.positiveDays / analytics.activeDays) * 100) : '—'}</p></div>
             <div className="grid grid-cols-3 gap-2 text-center"><CountTile label="Positivos" value={analytics.positiveDays} tone="success" /><CountTile label="Negativos" value={analytics.negativeDays} tone="danger" /><CountTile label="Neutros" value={analytics.flatDays} /></div>
+          </Panel>
+        );
+
+      case 'discipline':
+        return (
+          <Panel title="Disciplina do plano" subtitle="Considera os checklists em que você marcou tanto a gestão de risco quanto o plano operacional.">
+            <div className="grid grid-cols-2 gap-3">
+              <Metric label="Ofensiva atual" value={snapshot.discipline.streak + ' dias'} tone="text-violet-300" />
+              <Metric label="Aderência ao plano" value={planAdherence === null ? 'Sem dados' : formatPercent(planAdherence)} tone={planAdherence === null || planAdherence >= 80 ? 'text-emerald-300' : 'text-amber-300'} />
+            </div>
+            <p className="text-xs text-slate-500">{evaluatedPlans.length ? followedPlans + ' de ' + evaluatedPlans.length + ' checklists avaliados com os dois itens respeitados.' : 'Preencha os campos “Respeitei meu gerenciamento de risco” e “Segui meu plano operacional” no checklist para calcular este indicador.'}</p>
           </Panel>
         );
 
