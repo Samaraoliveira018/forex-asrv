@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { parseRiskReward, type Trade, type TradeInput, type TradeSession, type TradeType } from '@asrv/backend';
+import { isBreakEven, parseRiskReward, type BreakEvenOutcome, type Trade, type TradeInput, type TradeSession, type TradeType } from '@asrv/backend';
 import { Button, Input, Modal, Select, Textarea } from '@asrv/design-system';
 import { fileToScreenshotDataUrl } from './image';
 import { formatDate, maskDateInput, parseDateInput } from './format';
@@ -13,6 +13,7 @@ type FormState = {
   pnl: string;
   notes: string;
   riskReward: string;
+  breakEvenOutcome: 'none' | BreakEvenOutcome;
 };
 
 const typeOptions = [
@@ -23,6 +24,12 @@ const typeOptions = [
 const sessionOptions = [
   { value: 'day', label: 'Dia (manhã)' },
   { value: 'night', label: 'Noite' },
+];
+
+const breakEvenOutcomeOptions = [
+  { value: 'none', label: 'Não informado' },
+  { value: 'sl', label: 'BE → SL · O preço voltou e atingiu o stop' },
+  { value: 'tp', label: 'BE → TP · O preço seguiu até o alvo' },
 ];
 
 export function TradeModal({
@@ -104,6 +111,7 @@ export function TradeModal({
           pnl: numberFrom(form.pnl),
           notes: form.notes,
           riskReward: parseRiskReward(form.riskReward),
+          breakEvenOutcome: isBreakEven(numberFrom(form.pnl)) && form.breakEvenOutcome !== 'none' ? form.breakEvenOutcome : undefined,
           screenshotPath: trade?.screenshotPath ?? '',
         },
         screenshot,
@@ -187,6 +195,15 @@ export function TradeModal({
             onChangeText={(pnl) => setForm((current) => ({ ...current, pnl }))}
           />
         </div>
+
+        {form.pnl.trim() && isBreakEven(numberFrom(form.pnl)) ? (
+          <Select
+            label="Depois de mover o stop para BE, o que aconteceu?"
+            value={form.breakEvenOutcome}
+            options={breakEvenOutcomeOptions}
+            onChange={(outcome) => setForm((current) => ({ ...current, breakEvenOutcome: outcome as FormState['breakEvenOutcome'] }))}
+          />
+        ) : null}
 
         <Input
           label="Risco/retorno (opcional)"
@@ -279,6 +296,7 @@ function formFor(trade: Trade | null): FormState {
     pnl: trade ? String(trade.pnl) : '',
     riskReward: trade?.riskReward === undefined ? '' : String(trade.riskReward).replace('.', ','),
     notes: trade?.notes ?? '',
+    breakEvenOutcome: trade?.breakEvenOutcome ?? 'none',
   };
 }
 
