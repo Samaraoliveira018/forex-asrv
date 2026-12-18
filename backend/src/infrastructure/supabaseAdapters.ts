@@ -402,7 +402,7 @@ function toTrade(row: TradeRow): Trade {
     lots,
     pnl,
     riskReward: row.risk_reward == null ? undefined : Number(row.risk_reward),
-    breakEvenOutcome: isBreakEven(pnl) ? decodedNotes.breakEvenOutcome : undefined,
+    ...(isBreakEven(pnl) && decodedNotes.breakEvenOutcome ? { breakEvenOutcome: decodedNotes.breakEvenOutcome } : {}),
     notes: decodedNotes.notes,
     screenshotPath: row.screenshot_path ?? '',
   };
