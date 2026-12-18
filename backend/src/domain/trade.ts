@@ -134,7 +134,7 @@ export function createTrade(input: TradeInput, options: CreateTradeOptions = {})
     lots: input.lots,
     pnl: input.pnl,
     riskReward: input.riskReward,
-    breakEvenOutcome,
+    ...(breakEvenOutcome ? { breakEvenOutcome } : {}),
     notes: input.notes?.trim() ?? '',
     screenshotPath: normalizeScreenshotPath(input.screenshotPath),
   };
