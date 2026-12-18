@@ -400,6 +400,63 @@ export function DashboardTab({
   );
 }
 
+
+function TradeDetailsTable({
+  trades,
+  hidden,
+  screenshotUrls,
+  onOpenScreenshot,
+}: {
+  trades: readonly Trade[];
+  hidden: boolean;
+  screenshotUrls: Record<string, string>;
+  onOpenScreenshot: (url: string | null) => void;
+}) {
+  if (trades.length === 0) return <EmptyMessage>Não há operações decididas neste filtro.</EmptyMessage>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+        <thead><tr className="border-b border-[#34384a] text-xs text-slate-400">
+          <th className="px-3 py-3">#</th><th className="px-3 py-3">Ativo</th><th className="px-3 py-3">Direção</th><th className="px-3 py-3">Sessão</th><th className="px-3 py-3">Data</th><th className="px-3 py-3 text-right">Resultado</th><th className="px-3 py-3">R/R</th><th className="px-3 py-3">Print</th>
+        </tr></thead>
+        <tbody>{trades.map((trade, index) => {
+          const screenshotUrl = screenshotUrls[trade.id];
+          return <tr key={trade.id} className="border-b border-[#2e3142] last:border-0">
+            <td className="px-3 py-3 text-slate-500">{index + 1}</td>
+            <td className="px-3 py-3 font-semibold text-white">{trade.asset}</td>
+            <td className="px-3 py-3 text-slate-300">{trade.type === 'Compra' ? 'Long' : 'Short'}</td>
+            <td className="px-3 py-3 text-slate-300">{trade.session === 'night' ? 'Noite' : 'Dia'}</td>
+            <td className="px-3 py-3 text-slate-400">{formatDate(trade.date)}</td>
+            <td className={'px-3 py-3 text-right font-semibold ' + toneClass(trade.pnl)}>{signedMoney(trade.pnl, hidden)}</td>
+            <td className="px-3 py-3 text-slate-300">{trade.riskReward ? formatRR(trade.riskReward) : '—'}</td>
+            <td className="px-3 py-3">{!hidden && screenshotUrl ? <button type="button" className="text-blue-300 hover:text-blue-200" onClick={() => onOpenScreenshot(screenshotUrl)}>Ver imagem</button> : '—'}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function groupTradesByPeriod(trades: readonly Trade[], period: EquityPeriod): Trade[] {
+  const grouped = new Map<string, number>();
+  for (const trade of trades) {
+    const key = period === 'month' ? trade.date.slice(0, 7) : period === 'week' ? startOfWeek(trade.date) : trade.date;
+    grouped.set(key, (grouped.get(key) ?? 0) + trade.pnl);
+  }
+  const template = trades[0];
+  if (!template) return [];
+  return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, pnl], index) => ({
+    ...template,
+    id: 'equity-' + period + '-' + index,
+    date,
+    pnl,
+    riskReward: undefined,
+    breakEvenOutcome: undefined,
+    notes: '',
+    screenshotPath: '',
+  }));
+}
+
 function Panel({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return <section className="h-full rounded-xl border border-[#2e3142] bg-[#181b27] p-4"><div className="mb-4"><h2 className="font-semibold text-white">{title}</h2>{subtitle ? <p className="mt-1 text-xs leading-relaxed text-slate-400">{subtitle}</p> : null}</div><div className="space-y-3">{children}</div></section>;
 }
