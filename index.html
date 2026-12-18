@@ -1769,8 +1769,9 @@
     }
 
     function updateBreakEvenOutcomeVisibility() {
-      const pnl = Number(document.getElementById('form-pnl')?.value);
-      const visible = Number.isFinite(pnl) && isBreakEven(pnl);
+      const rawPnl = document.getElementById('form-pnl')?.value || '';
+      const pnl = Number(rawPnl);
+      const visible = rawPnl.trim() !== '' && Number.isFinite(pnl) && isBreakEven(pnl);
       const wrap = document.getElementById('form-be-outcome-wrap');
       if (wrap) wrap.classList.toggle('hidden', !visible);
       if (!visible) {
