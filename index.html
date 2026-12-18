@@ -2242,411 +2242,423 @@ function parseSimulationNumber(value) {
       });
     }
 
-    // DASHBOARD METRICS CALCULATOR
-    function updateDashboardMetrics() {
-      const grossProfit = trades.filter(t => t.pnl > 0 && !isBreakEven(t.pnl)).reduce((a, b) => a + b.pnl, 0);
-      const grossLoss = Math.abs(trades.filter(t => t.pnl < 0 && !isBreakEven(t.pnl)).reduce((a, b) => a + b.pnl, 0));
-
-      let profitFactor = '0.00';
-      if (grossLoss === 0 && grossProfit > 0) {
-        profitFactor = '∞';
-      } else if (grossLoss > 0) {
-        profitFactor = (grossProfit / grossLoss).toFixed(2);
-      }
-
-      const gains = trades.filter(t => t.pnl > 0 && !isBreakEven(t.pnl)).map(t => t.pnl);
-      const losses = trades.filter(t => t.pnl < 0 && !isBreakEven(t.pnl)).map(t => Math.abs(t.pnl));
-
-      const maxWin = gains.length > 0 ? Math.max(...gains) : 0;
-      const maxLoss = losses.length > 0 ? Math.max(...losses) : 0;
-
-      const formatCurrency = (val, prefix = '') => {
-        if (isValueHidden) return '••••••';
-        return `${prefix}$ ${val.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
-      };
-
-      const pfEl = document.getElementById('dash-pf');
-      const maxWinEl = document.getElementById('dash-max-win');
-      const maxLossEl = document.getElementById('dash-max-loss');
-
-      if (pfEl) pfEl.innerText = profitFactor;
-      if (maxWinEl) maxWinEl.innerText = formatCurrency(maxWin, '+ ');
-      if (maxLossEl) maxLossEl.innerText = formatCurrency(maxLoss, '- ');
+    function readDashboardGoal() {
+      try {
+        const value = Number(localStorage.getItem('asrv-dashboard-goal-v1'));
+        return Number.isFinite(value) && value > 0 ? value : '';
+      } catch { return ''; }
     }
 
-    function setJournalDate(date, resetPeriod = false) {
-      if (!date || resetPeriod) {
-        journalPeriod = 'day';
-        document.getElementById('journal-period').value = 'day';
-      }
-      journalSelectedDate = date;
-      document.getElementById('journal-date').value = date;
-      refreshUI();
+    function readDashboardLayout() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem('asrv-dashboard-layout-v1') || 'null');
+        if (!Array.isArray(parsed)) return dashboardCardDefaults.map(item => ({ ...item }));
+        const known = parsed.filter(item => item && dashboardCardLabels[item.id]);
+        const ids = [...known.map(item => item.id), ...dashboardCardDefaults.map(item => item.id).filter(id => !known.some(item => item.id === id))];
+        return [...new Set(ids)].map(id => {
+          const fallback = dashboardCardDefaults.find(item => item.id === id);
+          const stored = known.find(item => item.id === id);
+          return stored && (stored.size === 1 || stored.size === 2) && typeof stored.visible === 'boolean'
+            ? { id, size: stored.size, visible: stored.visible }
+            : { ...fallback };
+        });
+      } catch { return dashboardCardDefaults.map(item => ({ ...item })); }
     }
 
-    function setJournalPeriod(period) {
-      journalPeriod = period;
-      setJournalDate(journalSelectedDate || getLocalDateStr());
+    function saveDashboardLayout() {
+      try { localStorage.setItem('asrv-dashboard-layout-v1', JSON.stringify(dashboardLayout)); } catch {}
     }
 
-    function journalRange() {
-      if (!journalSelectedDate) return null;
-      if (journalPeriod === 'week') {
-        const start = startOfWeekIso(journalSelectedDate);
-        const end = new Date(`${start}T00:00:00Z`);
-        end.setUTCDate(end.getUTCDate() + 6);
-        return [start, end.toISOString().slice(0, 10)];
-      }
-      if (journalPeriod === 'month') {
-        const [year, month] = journalSelectedDate.split('-').map(Number);
-        return [`${journalSelectedDate.slice(0, 7)}-01`, new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)];
-      }
-      return [journalSelectedDate, journalSelectedDate];
+    function dashboardTodayISO() {
+      const date = new Date();
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
     }
 
-    function matchesJournalDate(date) {
-      const range = journalRange();
-      return !range || (date >= range[0] && date <= range[1]);
+    function dashboardShiftDate(iso, amount) {
+      const date = new Date(iso + 'T12:00:00');
+      date.setDate(date.getDate() + amount);
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
     }
 
-    function matchesJournalTrade(trade) {
-      if (!matchesJournalDate(trade.date)) return false;
-      if (journalResultFilter === 'be') return isBreakEven(trade.pnl);
-      if (journalResultFilter === 'win') return trade.pnl > 0 && !isBreakEven(trade.pnl);
-      if (journalResultFilter === 'loss') return isStop(trade.pnl);
-      return true;
+    function dashboardWeekStart(iso) {
+      const date = new Date(iso + 'T12:00:00');
+      date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
     }
 
-    function renderJournalHistorySummary() {
-      const dayTrades = trades.filter(t => matchesJournalDate(t.date));
-      const gains = dayTrades.reduce((sum, t) => sum + Math.max(0, t.pnl), 0);
-      const losses = dayTrades.reduce((sum, t) => sum + Math.min(0, t.pnl), 0);
-      const pnl = gains + losses;
-      const wins = dayTrades.filter(t => t.pnl > 0 && !isBreakEven(t.pnl)).length;
-      const stops = dayTrades.filter(t => isStop(t.pnl)).length;
-      const be = dayTrades.filter(t => isBreakEven(t.pnl)).length;
-      const amount = value => isValueHidden ? '••••••' : `${value < 0 ? '- ' : value > 0 ? '+ ' : ''}$ ${Math.abs(value).toFixed(2)}`;
-      const range = journalRange();
-      const title = !range ? 'Todos os dias' : journalPeriod === 'day' ? `Diário de ${formatShortDate(journalSelectedDate)}` : `${journalPeriod === 'week' ? 'Semana' : 'Mês'} de ${formatShortDate(range[0])} a ${formatShortDate(range[1])}`;
-      const status = journalPeriod === 'day' && journalSelectedDate && noTradeDays.includes(journalSelectedDate) ? ' · Dia registrado sem operar' : dayTrades.length === 0 ? ' · Nenhuma operação registrada' : '';
-      document.getElementById('journal-date-status').innerText = `${title}${status} · ${dayTrades.length} operações · ${wins} ganhos · ${stops} perdas · ${be} BE`;
-      const cards = [
-        ['Ganhos brutos', amount(gains), 'text-emerald-400'],
-        ['Perdas brutas', amount(losses), 'text-red-400'],
-        [range && journalPeriod === 'week' ? 'Resultado semanal' : range && journalPeriod === 'month' ? 'Resultado mensal' : 'Resultado líquido', amount(pnl), pnl < 0 ? 'text-red-400' : 'text-emerald-400'],
-        ['Operações (inclui BE)', String(dayTrades.length), 'text-white']
-      ];
-      document.getElementById('journal-day-summary').innerHTML = cards.map(([label, value, color]) => `<div><p class="asrv-stat__label">${label}</p><p class="text-2xl font-bold ${color}">${value}</p></div>`).join('');
+    function dashboardResolveRange(period, today, customStart, customEnd) {
+      if (period === 'today') return { start: today, end: today };
+      if (period === 'week') return { start: dashboardWeekStart(today), end: today };
+      if (period === '7d') return { start: dashboardShiftDate(today, -6), end: today };
+      if (period === '30d') return { start: dashboardShiftDate(today, -29), end: today };
+      if (period === 'month') return { start: today.slice(0, 7) + '-01', end: today };
+      if (period === 'custom') return { start: customStart, end: customEnd };
+      return { start: '', end: '' };
     }
 
-    function renderBalanceInBrl(balance) {
-      const hint = document.getElementById('kpi-balance-brl');
-      if (isValueHidden) {
-        hint.textContent = 'Saldo em reais: ••••••';
-        return;
-      }
-      if (!usdBrlQuote) {
-        hint.textContent = quoteUnavailable ? 'Cotação USD/BRL indisponível' : 'Buscando cotação USD/BRL…';
-        return;
-      }
-      const { rate, timestamp } = usdBrlQuote;
-      const source = quoteUnavailable || usdBrlQuote.cached ? 'Última cotação salva' : usdBrlQuote.source === 'ExchangeRate-API' ? 'Referência diária · ExchangeRate-API' : 'AwesomeAPI';
-      document.getElementById('quote-attribution').classList.toggle('hidden', usdBrlQuote.source !== 'ExchangeRate-API');
-      hint.textContent = `≈ ${brlFormatter.format(balance * rate)}
-US$ 1 = R$ ${rateFormatter.format(rate)} · ${quoteDateFormatter.format(timestamp)} (Brasília) · ${source}`;
+    function dashboardMoney(value) {
+      if (isValueHidden) return '••••••';
+      return (value < 0 ? '- ' : '') + '$ ' + Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    async function refreshUsdBrlQuote() {
-      if (quoteLoading) return;
-      quoteLoading = true;
-      clearTimeout(quoteTimer);
-      let next;
-      const endpoints = ['https://economia.awesomeapi.com.br/json/last/USD-BRL', 'https://open.er-api.com/v6/latest/USD'];
-      for (let i = 0; i < endpoints.length; i++) {
-        if (i === 1 && fallbackQuote && Date.now() - fallbackFetchedAt < 3600000) { next = fallbackQuote; break; }
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 7000);
-        try {
-          const response = await fetch(endpoints[i], { signal: controller.signal });
-          if (!response.ok) throw new Error('Cotação indisponível');
-          const payload = await response.json();
-          const rate = Number(i === 0 ? payload?.USDBRL?.bid : payload?.rates?.BRL);
-          const timestamp = Number(i === 0 ? payload?.USDBRL?.timestamp : payload?.time_last_update_unix) * 1000;
-          if (!(rate > 0 && Number.isFinite(rate) && timestamp > 0 && timestamp <= Date.now() + 300000) ||
-            (i === 1 && (payload?.result !== 'success' || payload?.base_code !== 'USD'))) throw new Error('Cotação inválida');
-          next = { rate, timestamp, source: i === 0 ? 'AwesomeAPI' : 'ExchangeRate-API' };
-          if (i === 1) { fallbackQuote = next; fallbackFetchedAt = Date.now(); }
-          break;
-        } catch {} finally { clearTimeout(timeout); }
-      }
-      if (next) {
-        usdBrlQuote = next;
-        try { localStorage.setItem('asrv:usd-brl:v1', JSON.stringify(next)); } catch {}
-      }
-      quoteUnavailable = !next;
-      quoteLoading = false;
-      renderBalanceInBrl(initialBalance + trades.reduce((sum, trade) => sum + trade.pnl, 0));
-      quoteTimer = setTimeout(refreshUsdBrlQuote, 60000);
+    function dashboardSignedMoney(value) {
+      if (isValueHidden) return '••••••';
+      if (value === 0) return '$ 0.00';
+      return (value > 0 ? '+ ' : '- ') + '$ ' + Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    function refreshUI() {
-      const totalTrades = trades.length;
-      const wins = trades.filter(t => t.pnl > 0 && !isBreakEven(t.pnl)).length;
-      const totalPnl = trades.reduce((acc, t) => acc + t.pnl, 0);
-      const winRate = totalTrades > 0 ? ((wins / totalTrades) * 100).toFixed(0) : 0;
-      const totalBalance = initialBalance + totalPnl;
-      renderBalanceInBrl(totalBalance);
-      const returnPct = initialBalance > 0 ? ((totalPnl / initialBalance) * 100).toFixed(2) : 0;
-
-      const todayStr = getLocalDateStr();
-      const todayTrades = trades.filter(t => t.date === todayStr);
-      const counts = dailyOutcomeCounts(todayTrades);
-      document.getElementById('today-total-trades').innerText = counts.operations;
-      const stopBadge = document.getElementById('today-stop-loss');
-      stopBadge.className = `asrv-badge asrv-badge--${counts.stops >= 2 ? 'danger' : 'neutral'} asrv-badge--pill`;
-      stopBadge.textContent = `Stop Loss: ${counts.stops}/2`;
-      const takeBadge = document.getElementById('today-take-profit');
-      takeBadge.className = `asrv-badge asrv-badge--${counts.takes >= 2 ? 'success' : 'neutral'} asrv-badge--pill`;
-      takeBadge.textContent = `Take Profit: ${counts.takes}/2`;
-      document.getElementById('home-be-count').textContent = `BE não conta nos limites · ${counts.breakEvens} BE hoje`;
-      const plan = dailyPlans.find(item => item.date === todayStr);
-      const loss = grossDailyLoss(todayTrades);
-      const gain = todayTrades.reduce((sum, trade) => sum + Math.max(0, trade.pnl), 0);
-      const openingBalance = trades.reduce((balance, trade) => trade.date < todayStr ? balance + trade.pnl : balance, initialBalance);
-      const lossPct = openingBalance > 0 ? (loss / openingBalance) * 100 : 0;
-      const gainPct = openingBalance > 0 ? (gain / openingBalance) * 100 : 0;
-      const formatPct = value => isValueHidden ? '••••••' : `${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
-      document.getElementById('home-loss-percent').textContent = formatPct(lossPct);
-      document.getElementById('home-gain-percent').textContent = formatPct(gainPct);
-      const limit = lossLimitOn(todayStr);
-      const limitStatus = (isValueHidden ? 'Limite diário: 40% do saldo de abertura.' : `Perda hoje: ${loss.toFixed(2)} de ${limit.toFixed(2)}.`) +
-        (loss > 0 && loss >= limit ? ' Stop diário atingido.' : '');
-      document.getElementById('today-plan-status').innerText = limitStatus;
-      document.getElementById('home-checklist').textContent = plan ? 'Checklist salvo.' : 'Reserve um momento para o checklist.';
-      document.getElementById('home-stop-notice').classList.toggle('hidden', !(counts.stops >= 2 || counts.takes >= 2 || (loss > 0 && loss >= limit)));
-      const todayPnl = todayTrades.reduce((sum, t) => sum + t.pnl, 0);
-      const usd = value => isValueHidden ? '••••••' : value.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' });
-      const result = document.getElementById('home-result');
-      result.innerText = usd(todayPnl);
-      result.className = `asrv-today-result ${todayPnl < 0 ? 'asrv-negative' : 'asrv-positive'}`;
-      const homeTrades = document.getElementById('home-trades');
-      homeTrades.replaceChildren();
-      for (const trade of [...todayTrades].reverse().slice(0, 4)) {
-        const row = document.createElement('button');
-        row.type = 'button'; row.className = 'asrv-compact-trade';
-        row.addEventListener('click', () => editTrade(trade.id));
-        const label = document.createElement('span'); label.textContent = `${trade.asset} · ${trade.session === 'night' ? 'Noite' : 'Dia'}`;
-        const value = document.createElement('span'); value.className = isBreakEven(trade.pnl) ? 'asrv-muted' : trade.pnl > 0 ? 'asrv-positive' : 'asrv-negative';
-        value.textContent = `${usd(trade.pnl)}${isBreakEven(trade.pnl) ? ' · BE' : ''}`;
-        row.append(label, value); homeTrades.append(row);
-      }
-      if (!todayTrades.length) {
-        const text = document.createElement('p'); text.className = 'asrv-page-subtitle';
-        text.textContent = noTradeDays.includes(todayStr) ? 'Dia registrado sem operar.' : 'Seu diário está pronto para a primeira operação.';
-        const button = document.createElement('button'); button.className = 'asrv-btn asrv-btn--secondary mt-3'; button.textContent = 'Dia sem operar'; button.addEventListener('click', markNoTradeDay);
-        homeTrades.append(text, button);
-      }
-
-
-      updatePeriodResults(todayStr);
-
-      document.getElementById('kpi-trades').innerText = totalTrades;
-      document.getElementById('kpi-winrate').innerText = `${winRate}%`;
-
-      const formatCurrency = (val) => {
-        if (isValueHidden) return '••••••';
-        if (val === 0) return '$ 0.00';
-        return (val > 0 ? '+ ' : '- ') + Math.abs(val).toLocaleString('en-US', { minimumFractionDigits: 2 });
-      };
-
-      document.getElementById('kpi-total-balance').innerText = isValueHidden
-        ? '••••••'
-        : totalBalance.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' });
-      document.getElementById('kpi-return-pct').innerText = `${returnPct >= 0 ? '+' : ''}${returnPct}% em relação ao inicial`;
-      document.getElementById('kpi-return-pct').className = `asrv-stat__hint ${returnPct >= 0 ? 'asrv-stat__hint--success' : 'asrv-stat__hint--danger'}`;
-
-      document.getElementById('kpi-pnl').innerText = formatCurrency(totalPnl);
-      document.getElementById('kpi-pnl').className = `asrv-stat__value ${totalPnl > 0 ? 'asrv-stat__value--success' : totalPnl < 0 ? 'asrv-stat__value--danger' : 'asrv-stat__value--muted'}`;
-
-      document.getElementById('chart-stat-trades').innerText = totalTrades;
-      document.getElementById('chart-stat-winrate').innerText = `${winRate}%`;
-      document.getElementById('chart-stat-pnl').innerText = formatCurrency(totalPnl);
-
-      updateDashboardMetrics();
-      renderJournalHistorySummary();
-      renderJournalGrid();
-      renderJournalList();
-      // Desenha apenas gráficos de abas visíveis; as demais são (re)desenhadas ao trocar de aba
-      if (isTabVisible('history')) renderEquityChart();
-      if (isTabVisible('dashboard')) renderAssetChart();
-      if (isTabVisible('stats')) renderStatsCharts();
+    function dashboardPercent(value) {
+      return value.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + '%';
     }
 
-    function renderJournalGrid() {
-      const container = document.getElementById('journal-grid-view');
+    function dashboardFactor(value) {
+      return Number.isFinite(value) ? value.toFixed(2).replace('.', ',') : value > 0 ? '∞' : '0,00';
+    }
 
-      const allItems = [
-        ...trades.filter(matchesJournalTrade).map(t => ({ ...t, itemType: 'trade' })),
-        ...noTradeDays.filter(d => journalResultFilter === 'all' && matchesJournalDate(d)).map(d => ({ date: d, itemType: 'no_trade', id: `nt-${d}` }))
-      ].sort((a, b) => b.date.localeCompare(a.date));
+    function dashboardRR(value) {
+      return '1:' + value.toFixed(2).replace('.', ',');
+    }
 
-      if (allItems.length === 0) {
-        container.innerHTML = `<div class="col-span-full asrv-empty">Nenhum registro para a data e o resultado selecionados.</div>`;
-        return;
-      }
+    function dashboardTone(value) {
+      return value > 0 ? 'text-emerald-300' : value < 0 ? 'text-rose-300' : 'text-slate-300';
+    }
 
-      container.innerHTML = allItems.map(item => {
-        if (item.itemType === 'no_trade') {
-          return `
-            <div class="asrv-trade-card asrv-trade-card--discipline">
-              <div class="asrv-trade-card__header">
-                <div class="flex items-center gap-2">
-                  <span class="font-bold text-emerald-400 text-sm flex items-center gap-1.5"><i class="fa-solid fa-shield-halved"></i> Preservação de Capital</span>
-                </div>
-                <span class="asrv-trade-card__date">${formatShortDate(item.date)}</span>
-              </div>
-              <div class="asrv-trade-card__body">
-                <p class="text-xs text-gray-400 italic">"Mercado sem padrão claro. Decisão consciente de não operar e proteger o capital."</p>
-                <p class="text-xs font-bold text-emerald-400 mt-2">${isWeekend(item.date) ? 'Dia de descanso' : '+1 dia de Ofensiva'}</p>
-              </div>
-              <div class="asrv-trade-card__footer">
-                <button onclick="deleteNoTradeDay('${item.date}')" class="asrv-trade-card__action asrv-trade-card__action--danger"><i class="fa-solid fa-trash"></i> Eliminar</button>
-              </div>
-            </div>
-          `;
+    function dashboardEscape(value) {
+      return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function dashboardGroupSummary(list, startingBalance = 0) {
+      const wins = list.filter(t => t.pnl > 0 && !isBreakEven(t.pnl));
+      const losses = list.filter(t => t.pnl < 0 && !isBreakEven(t.pnl));
+      const breakEvens = list.filter(t => isBreakEven(t.pnl));
+      const grossProfit = wins.reduce((sum, t) => sum + t.pnl, 0);
+      const grossLoss = losses.reduce((sum, t) => sum + Math.abs(t.pnl), 0);
+      const totalPnl = list.reduce((sum, t) => sum + t.pnl, 0);
+      const rr = list.filter(t => Number.isFinite(t.riskReward) && t.riskReward > 0);
+      const winRR = wins.filter(t => Number.isFinite(t.riskReward) && t.riskReward > 0);
+      const lossRR = losses.filter(t => Number.isFinite(t.riskReward) && t.riskReward > 0);
+      let equity = startingBalance, peak = startingBalance, maxDrawdown = 0, maxDrawdownPct = 0;
+      [...list].sort((a, b) => a.date.localeCompare(b.date)).forEach(t => {
+        equity += t.pnl;
+        peak = Math.max(peak, equity);
+        const dd = peak - equity;
+        if (dd > maxDrawdown) {
+          maxDrawdown = dd;
+          maxDrawdownPct = peak > 0 ? (dd / peak) * 100 : 0;
         }
+      });
+      const daily = new Map();
+      list.forEach(t => daily.set(t.date, (daily.get(t.date) || 0) + t.pnl));
+      const dailyValues = [...daily.values()];
+      return {
+        total: list.length, wins: wins.length, losses: losses.length, breakEvens: breakEvens.length,
+        totalPnl, grossProfit, grossLoss,
+        averageWin: wins.length ? grossProfit / wins.length : 0,
+        averageLoss: losses.length ? grossLoss / losses.length : 0,
+        winRate: wins.length + losses.length ? wins.length / (wins.length + losses.length) * 100 : 0,
+        lossRate: wins.length + losses.length ? losses.length / (wins.length + losses.length) * 100 : 0,
+        winRateIncludingBreakEven: list.length ? wins.length / list.length * 100 : 0,
+        profitFactor: grossLoss ? grossProfit / grossLoss : grossProfit > 0 ? Infinity : 0,
+        averageWinLossRatio: wins.length && losses.length && grossLoss ? (grossProfit / wins.length) / (grossLoss / losses.length) : 0,
+        averageRiskReward: rr.length ? rr.reduce((sum, t) => sum + t.riskReward, 0) / rr.length : 0,
+        riskRewardCount: rr.length,
+        averageWinRiskReward: winRR.length ? winRR.reduce((sum, t) => sum + t.riskReward, 0) / winRR.length : 0,
+        winRiskRewardCount: winRR.length,
+        averageLossRiskReward: lossRR.length ? lossRR.reduce((sum, t) => sum + t.riskReward, 0) / lossRR.length : 0,
+        lossRiskRewardCount: lossRR.length,
+        maxWin: wins.reduce((max, t) => Math.max(max, t.pnl), 0),
+        maxLoss: losses.reduce((min, t) => Math.min(min, t.pnl), 0),
+        maxDrawdown, maxDrawdownPct,
+        positiveDays: dailyValues.filter(v => v > 0).length,
+        negativeDays: dailyValues.filter(v => v < 0).length,
+        flatDays: dailyValues.filter(v => v === 0).length,
+        activeDays: dailyValues.length
+      };
+    }
 
-        const isBE = isBreakEven(item.pnl);
-        const pnlClass = isBE ? 'text-gray-300' : (item.pnl > 0 ? 'asrv-positive' : 'asrv-negative');
-        const pnlText = isValueHidden ? '••••••' : (isBE ? `${item.pnl < 0 ? '-' : '+'} $ ${Math.abs(item.pnl).toFixed(2)} (BE)` : (item.pnl > 0 ? '+ ' : '- ') + Math.abs(item.pnl).toFixed(2));
-        const shotUrl = screenshotUrls[item.id] || '';
+    function dashboardAnalyzeTrades(list, startingBalance) {
+      const base = dashboardGroupSummary(list, startingBalance);
+      const sessions = ['day', 'night'].map(session => ({
+        key: session,
+        label: session === 'day' ? 'Dia (manhã)' : 'Noite',
+        ...dashboardGroupSummary(list.filter(t => (t.session || 'day') === session), startingBalance)
+      }));
+      const weekdayLabels = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+      const weekdays = weekdayLabels.map((label, index) => ({
+        key: String(index), label,
+        ...dashboardGroupSummary(list.filter(t => new Date(t.date + 'T12:00:00Z').getUTCDay() === index), startingBalance)
+      }));
+      const assets = [...new Set(list.map(t => t.asset))].map(asset => ({
+        key: asset, label: asset,
+        ...dashboardGroupSummary(list.filter(t => t.asset === asset), startingBalance)
+      })).sort((a, b) => b.totalPnl - a.totalPnl);
+      return { ...base, sessions, weekdays, assets };
+    }
 
-        return `
-          <div class="asrv-trade-card">
-            <div class="asrv-trade-card__header">
-              <div class="asrv-trade-card__header-main">
-                <div class="asrv-trade-card__asset-group">
-                  <span class="asrv-trade-card__asset">${item.asset}</span>
-                  ${isBE ? `<span class="asrv-badge asrv-badge--neutral">BREAK EVEN</span>` : ''}
-                </div>
-                <div class="asrv-trade-card__badges">
-                  <span class="asrv-badge ${item.type === 'Compra' ? 'asrv-badge--success' : 'asrv-badge--danger'}">${item.type}</span>
-                  <span class="asrv-badge ${item.session === 'night' ? 'asrv-badge--orange' : 'asrv-badge--info'}">${sessionLabel(item.session)}</span>
-                </div>
-              </div>
-              <span class="asrv-trade-card__date">${formatShortDate(item.date)}</span>
-            </div>
-            <div class="asrv-trade-card__body">
-              <p class="text-xs text-gray-400">Lotes / Contratos: <strong class="text-gray-200">${item.lots}</strong></p>
-              <p class="asrv-trade-card__pnl ${pnlClass}">${pnlText}</p>
-              ${item.risk_reward ? `<p class="text-xs text-gray-400">Risco/retorno 1:${String(item.risk_reward).replace('.', ',')}</p>` : ''}
-              ${item.notes ? `<p class="asrv-trade-card__notes">${item.notes}</p>` : ''}
-              ${!isValueHidden && shotUrl ? `<a class="asrv-trade-card__shot" href="${shotUrl}" target="_blank" rel="noopener noreferrer" aria-label="Ver print de ${item.asset}"><img src="${shotUrl}" alt="Print da operação ${item.asset}" loading="lazy"></a>` : ''}
-            </div>
-            <div class="asrv-trade-card__footer">
-              <div class="asrv-trade-card__actions">
-                <button onclick="editTrade('${item.id}')" class="asrv-trade-card__action"><i class="fa-solid fa-pen-to-square"></i> Editar</button>
-                <button onclick="deleteTrade('${item.id}')" class="asrv-trade-card__action asrv-trade-card__action--danger"><i class="fa-solid fa-trash"></i> Eliminar</button>
-              </div>
-            </div>
-          </div>
-        `;
+    function dashboardPanel(title, subtitle, body) {
+      return '<section class="asrv-card h-full space-y-3"><div><h3 class="font-semibold text-white">' + title + '</h3><p class="mt-1 text-xs text-slate-400">' + subtitle + '</p></div>' + body + '</section>';
+    }
+
+    function dashboardMetric(label, value, tone = 'text-white') {
+      return '<div class="rounded-lg bg-gray-900/70 p-3"><p class="text-xs text-slate-400">' + label + '</p><p class="mt-1 text-lg font-bold ' + tone + '">' + value + '</p></div>';
+    }
+
+    function dashboardCountTile(label, value, tone = 'text-blue-300') {
+      return '<div class="rounded-lg bg-gray-900/70 p-3 text-center"><p class="text-xs text-slate-400">' + label + '</p><p class="mt-1 text-xl font-bold ' + tone + '">' + value + '</p></div>';
+    }
+
+    function dashboardSummaryTile(label, value, detail, tone = 'text-white') {
+      return '<div class="asrv-card"><p class="text-xs font-medium text-slate-400">' + label + '</p><p class="mt-2 truncate text-2xl font-bold ' + tone + '">' + value + '</p><p class="mt-1 text-xs text-slate-500">' + detail + '</p></div>';
+    }
+
+    function dashboardCardHtml(id, stats, list, openingBalance, currentCapital, range, today) {
+      if (id === 'goal') {
+        const goal = Number(dashboardGoal);
+        const hasGoal = Number.isFinite(goal) && goal > 0;
+        const progress = hasGoal ? Math.max(0, Math.min(100, currentCapital / goal * 100)) : 0;
+        return dashboardPanel('Meta do capital', 'Acompanhe o progresso em relação à meta que você definir.',
+          '<div class="flex flex-wrap items-end justify-between gap-3"><div><p class="text-xs text-slate-400">Capital atual</p><p class="mt-1 text-2xl font-bold text-white">' + dashboardMoney(currentCapital) + '</p></div><label class="min-w-36 flex-1 text-xs text-slate-400 sm:max-w-44">Meta de capital<input aria-label="Meta de capital" type="number" min="0" step="0.01" placeholder="Ex.: 500" value="' + dashboardEscape(dashboardGoal) + '" onchange="saveDashboardGoal(this.value)" class="asrv-input mt-1"></label></div>' +
+          (hasGoal ? '<div class="mt-2 h-2.5 overflow-hidden rounded-full bg-gray-700"><div class="h-full rounded-full bg-blue-400" style="width:' + progress + '%"></div></div><div class="flex justify-between gap-2 text-xs"><span class="font-semibold text-blue-300">' + (isValueHidden ? '••••••' : dashboardPercent(progress)) + ' concluído</span><span class="text-slate-400">' + dashboardMoney(Math.max(0, goal - currentCapital)) + ' restantes</span></div>' : '<p class="text-sm text-slate-400">Digite sua meta para visualizar a barra de progresso.</p>'));
+      }
+      if (id === 'activity') {
+        const weekStart = dashboardWeekStart(today), monthStart = today.slice(0, 7) + '-01';
+        const todayCount = list.filter(t => t.date === today).length;
+        const weekCount = list.filter(t => t.date >= weekStart && t.date <= today).length;
+        const monthCount = list.filter(t => t.date >= monthStart && t.date <= today).length;
+        return dashboardPanel('Operações por período', 'Quantidade de operações dentro dos filtros selecionados.',
+          '<div class="grid grid-cols-3 gap-2">' + dashboardCountTile('Hoje', todayCount) + dashboardCountTile('Semana', weekCount) + dashboardCountTile('Mês', monthCount) + '</div><p class="text-xs text-slate-500">' + stats.total + ' operações no período filtrado.</p>');
+      }
+      if (id === 'recovery') {
+        const returnPct = openingBalance > 0 ? stats.totalPnl / openingBalance * 100 : 0;
+        return dashboardPanel('Recuperação', 'Resultado líquido das operações filtradas.',
+          '<p class="text-2xl font-bold ' + dashboardTone(stats.totalPnl) + '">' + dashboardSignedMoney(stats.totalPnl) + '</p><div class="grid grid-cols-2 gap-3">' +
+          dashboardMetric('Retorno sobre saldo de abertura', isValueHidden ? '••••••' : dashboardPercent(returnPct), dashboardTone(stats.totalPnl)) +
+          dashboardMetric('Fator de lucro', dashboardFactor(stats.profitFactor)) + '</div>');
+      }
+      if (id === 'winLoss') {
+        return dashboardPanel('Ganho/Perda média', 'Compara quanto você ganha, em média, quando acerta e quanto perde quando erra.',
+          '<div class="grid grid-cols-2 gap-3">' + dashboardMetric('Ganho médio (Win)', dashboardMoney(stats.averageWin), 'text-emerald-300') +
+          dashboardMetric('Perda média (Loss)', isValueHidden ? '••••••' : '− ' + dashboardMoney(stats.averageLoss), 'text-rose-300') + '</div>' +
+          '<div class="rounded-lg bg-gray-900/70 p-3"><p class="text-xs text-slate-400">Relação entre ganho médio e perda média</p><p class="mt-1 text-xl font-bold text-white">' + (stats.averageWinLossRatio > 0 ? stats.averageWinLossRatio.toFixed(2).replace('.', ',') + ' : 1' : '—') + '</p></div>');
+      }
+      if (id === 'riskReturn') {
+        return dashboardPanel('Risco/Retorno', 'Usa o R/R informado ao registrar a operação; não representa o retorno realizado.',
+          dashboardMetric('R/R médio informado', stats.riskRewardCount ? dashboardRR(stats.averageRiskReward) : 'Sem registros') +
+          '<div class="grid grid-cols-2 gap-3">' + dashboardMetric('Em Wins (' + stats.winRiskRewardCount + ')', stats.winRiskRewardCount ? dashboardRR(stats.averageWinRiskReward) : '—', 'text-emerald-300') +
+          dashboardMetric('Em Losses (' + stats.lossRiskRewardCount + ')', stats.lossRiskRewardCount ? dashboardRR(stats.averageLossRiskReward) : '—', 'text-rose-300') + '</div>' +
+          '<p class="text-xs text-slate-500">Taxa de acerto do filtro: ' + dashboardPercent(stats.winRate) + ', sem contar breakevens.</p>');
+      }
+      if (id === 'drawdown') {
+        return dashboardPanel('Drawdown', 'Maior queda do saldo a partir de um pico, dentro das operações filtradas.',
+          '<p class="text-2xl font-bold text-rose-300">' + (isValueHidden ? '••••••' : '− ' + dashboardMoney(stats.maxDrawdown)) + '</p><div class="grid grid-cols-2 gap-3">' +
+          dashboardMetric('Queda máxima', isValueHidden ? '••••••' : dashboardPercent(stats.maxDrawdownPct), 'text-rose-300') +
+          dashboardMetric('Maior perda em uma operação', stats.maxLoss < 0 ? dashboardSignedMoney(stats.maxLoss) : '—', 'text-rose-300') + '</div>');
+      }
+      if (id === 'consistency') {
+        return dashboardPanel('Consistência', 'Cada dia operado é contado uma única vez, pelo resultado líquido do dia.',
+          '<div class="flex items-end justify-between gap-3"><div><p class="text-xs text-slate-400">Dias positivos</p><p class="text-3xl font-bold text-emerald-300">' + stats.positiveDays + '/' + stats.activeDays + '</p></div><p class="text-2xl font-bold text-white">' + (stats.activeDays ? dashboardPercent(stats.positiveDays / stats.activeDays * 100) : '—') + '</p></div>' +
+          '<div class="grid grid-cols-3 gap-2">' + dashboardCountTile('Positivos', stats.positiveDays, 'text-emerald-300') + dashboardCountTile('Negativos', stats.negativeDays, 'text-rose-300') + dashboardCountTile('Neutros', stats.flatDays) + '</div>');
+      }
+      if (id === 'discipline') {
+        const plans = dailyPlans.filter(p => (!range.start || p.date >= range.start) && (!range.end || p.date <= range.end));
+        const evaluated = plans.filter(p => p.answers && typeof p.answers.riskFollowed === 'boolean' && typeof p.answers.planFollowed === 'boolean');
+        const followed = evaluated.filter(p => p.answers.riskFollowed === true && p.answers.planFollowed === true).length;
+        const adherence = evaluated.length ? dashboardPercent(followed / evaluated.length * 100) : 'Sem dados';
+        return dashboardPanel('Disciplina do plano', 'Considera os checklists com gestão de risco e plano operacional respondidos.',
+          '<div class="grid grid-cols-2 gap-3">' + dashboardMetric('Ofensiva atual', streakDays + ' dias', 'text-violet-300') + dashboardMetric('Aderência ao plano', adherence, 'text-emerald-300') + '</div>' +
+          '<p class="text-xs text-slate-500">' + (evaluated.length ? followed + ' de ' + evaluated.length + ' checklists avaliados com os dois itens respeitados.' : 'Preencha os campos de gerenciamento e plano operacional no checklist para calcular este indicador.') + '</p>');
+      }
+      if (id === 'sessions') {
+        return dashboardPanel('Sessões de mercado', 'Seu diário registra as sessões Dia (manhã) e Noite.',
+          '<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">' + stats.sessions.map(item =>
+            '<div class="rounded-lg border border-brand-border bg-gray-900/70 p-3"><p class="font-semibold text-white">' + item.label + '</p><p class="mt-2 text-sm text-slate-300">' + item.total + ' operações · ' + dashboardPercent(item.winRate) + ' de acerto</p><p class="mt-1 font-semibold ' + dashboardTone(item.totalPnl) + '">' + dashboardSignedMoney(item.totalPnl) + '</p><p class="mt-1 text-xs text-slate-500">' + item.wins + ' Win · ' + item.losses + ' Loss · ' + item.breakEvens + ' BE</p></div>'
+          ).join('') + '</div>');
+      }
+      if (id === 'weekdays') {
+        const days = stats.weekdays.filter(item => item.total > 0).sort((a, b) => b.totalPnl - a.totalPnl);
+        const best = days[0];
+        return dashboardPanel('Análise por dia da semana', 'Veja em quais dias suas operações têm melhor resultado.',
+          (best ? '<div class="mb-3 rounded-lg bg-gray-900/70 p-3"><p class="text-xs text-slate-400">Melhor dia no filtro</p><p class="mt-1 font-bold text-white">' + best.label + ' <span class="' + dashboardTone(best.totalPnl) + '">' + dashboardSignedMoney(best.totalPnl) + '</span></p></div>' : '') +
+          '<div class="space-y-2">' + (days.length ? days.map(item => '<div class="flex items-center justify-between gap-3 border-b border-brand-border pb-2 text-sm last:border-0"><span class="font-medium text-slate-200">' + item.label + ' <span class="text-xs text-slate-500">(' + item.total + ' ops)</span></span><span class="font-semibold ' + dashboardTone(item.totalPnl) + '">' + dashboardSignedMoney(item.totalPnl) + '</span></div>').join('') : '<p class="py-4 text-center text-sm text-slate-500">Sem operações neste período.</p>') + '</div>');
+      }
+      if (id === 'assets') {
+        return dashboardPanel('Desempenho por ativo', 'Resultado líquido e taxa de acerto de cada ativo.',
+          '<div class="space-y-2">' + (stats.assets.length ? stats.assets.slice(0, 8).map(item =>
+            '<div class="flex items-center justify-between gap-3 border-b border-brand-border pb-2 last:border-0"><div class="min-w-0"><p class="truncate font-semibold text-white">' + dashboardEscape(item.label) + '</p><p class="text-xs text-slate-500">' + item.total + ' ops · ' + item.wins + ' Win · ' + item.losses + ' Loss · ' + item.breakEvens + ' BE · ' + dashboardPercent(item.winRate) + '</p></div><p class="shrink-0 text-sm font-semibold ' + dashboardTone(item.totalPnl) + '">' + dashboardSignedMoney(item.totalPnl) + '</p></div>'
+          ).join('') : '<p class="py-4 text-center text-sm text-slate-500">Sem operações neste período.</p>') + '</div>');
+      }
+      if (id === 'equity') {
+        return dashboardPanel('Evolução do resultado', 'Curva acumulada de ganhos e perdas do recorte selecionado; começa em zero.',
+          isValueHidden ? '<p class="py-8 text-center text-sm text-slate-500">Valores ocultos</p>' : '<div class="h-64"><canvas id="dash-equity-chart"></canvas></div>');
+      }
+      return '';
+    }
+
+    function renderDashboardCustomizer() {
+      const list = document.getElementById('dash-customizer-list');
+      if (!list) return;
+      list.innerHTML = dashboardLayout.map((item, index) => {
+        const id = item.id;
+        const label = dashboardCardLabels[id];
+        return '<div draggable="true" ondragstart="startDashboardCardDrag(event, \' ' + id + '\')" ondragover="event.preventDefault()" ondrop="dropDashboardCard(event, \' ' + id + '\')" ondragend="dashboardDraggingCard=null" class="flex flex-wrap items-center gap-3 rounded-lg border border-brand-border bg-gray-900/70 p-3 ' + (item.visible ? '' : 'opacity-50') + '">' +
+          '<span class="cursor-grab text-slate-500"><i class="fa-solid fa-grip-vertical"></i></span><span class="min-w-0 flex-1 text-sm font-semibold">' + label + '</span>' +
+          '<div class="flex items-center gap-1"><button type="button" aria-label="Tamanho 1 para ' + label + '" aria-pressed="' + (item.size === 1) + '" class="rounded px-2.5 py-1 text-xs font-bold ' + (item.size === 1 ? 'bg-blue-600 text-white' : 'bg-gray-700 text-slate-300') + '" onclick="resizeDashboardCard(\'' + id + '\',1)">1</button>' +
+          '<button type="button" aria-label="Tamanho 2 para ' + label + '" aria-pressed="' + (item.size === 2) + '" class="rounded px-2.5 py-1 text-xs font-bold ' + (item.size === 2 ? 'bg-blue-600 text-white' : 'bg-gray-700 text-slate-300') + '" onclick="resizeDashboardCard(\'' + id + '\',2)">2</button></div>' +
+          '<button type="button" aria-label="' + (item.visible ? 'Ocultar ' : 'Mostrar ') + label + '" class="rounded p-2 text-blue-300" onclick="toggleDashboardCard(\'' + id + '\')"><i class="fa-solid ' + (item.visible ? 'fa-eye' : 'fa-eye-slash') + '"></i></button>' +
+          '<div class="flex gap-1"><button type="button" aria-label="Mover ' + label + ' para cima" ' + (index === 0 ? 'disabled' : '') + ' class="rounded px-2 py-1 text-xs text-slate-300 disabled:opacity-30" onclick="moveDashboardCard(\'' + id + '\',-1)">↑</button><button type="button" aria-label="Mover ' + label + ' para baixo" ' + (index === dashboardLayout.length - 1 ? 'disabled' : '') + ' class="rounded px-2 py-1 text-xs text-slate-300 disabled:opacity-30" onclick="moveDashboardCard(\'' + id + '\',1)">↓</button></div></div>';
       }).join('');
     }
 
-    function renderJournalList() {
-      const tbody = document.getElementById('trades-table-body');
-      const orderedTrades = sortTradesByMostRecent(trades.filter(matchesJournalTrade));
-      if (orderedTrades.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-gray-500">${journalPeriod === 'day' && journalSelectedDate && noTradeDays.includes(journalSelectedDate) && journalResultFilter === 'all' ? 'Dia registrado sem operar.' : 'Nenhuma operação para a data e o resultado selecionados.'}</td></tr>`;
+    function renderDashboard() {
+      const periodEl = document.getElementById('dash-filter-period');
+      const assetEl = document.getElementById('dash-filter-asset');
+      if (!periodEl || !assetEl) return;
+      const today = dashboardTodayISO();
+      const period = periodEl.value;
+      const customStart = document.getElementById('dash-filter-start')?.value || '';
+      const customEnd = document.getElementById('dash-filter-end')?.value || '';
+      const range = dashboardResolveRange(period, today, customStart, customEnd);
+      const selectedAsset = assetEl.value || 'all';
+      const assets = [...new Set(trades.map(t => t.asset))].sort();
+      assetEl.innerHTML = '<option value="all">Todos os ativos</option>' + assets.map(asset => '<option value="' + dashboardEscape(asset) + '">' + dashboardEscape(asset) + '</option>').join('');
+      assetEl.value = assets.includes(selectedAsset) ? selectedAsset : 'all';
+      document.getElementById('dash-custom-dates')?.classList.toggle('hidden', period !== 'custom');
+      const session = document.getElementById('dash-filter-session')?.value || 'all';
+      const result = document.getElementById('dash-filter-result')?.value || 'all';
+      const filtered = trades.filter(t => {
+        if (range.start && t.date < range.start) return false;
+        if (range.end && t.date > range.end) return false;
+        if (assetEl.value !== 'all' && t.asset !== assetEl.value) return false;
+        if (session !== 'all' && (t.session || 'day') !== session) return false;
+        if (result === 'win' && !(t.pnl > 0 && !isBreakEven(t.pnl))) return false;
+        if (result === 'loss' && !(t.pnl < 0 && !isBreakEven(t.pnl))) return false;
+        if (result === 'be' && !isBreakEven(t.pnl)) return false;
+        return true;
+      });
+      const openingBalance = range.start ? initialBalance + trades.filter(t => t.date < range.start).reduce((sum, t) => sum + t.pnl, 0) : initialBalance;
+      const stats = dashboardAnalyzeTrades(filtered, openingBalance);
+      const currentCapital = initialBalance + trades.reduce((sum, t) => sum + t.pnl, 0);
+      const filterCount = document.getElementById('dash-filter-count');
+      if (filterCount) filterCount.textContent = filtered.length + ' operações encontradas' + (range.start || range.end ? ' no período selecionado.' : '.');
+      const summary = document.getElementById('dash-summary');
+      if (summary) summary.innerHTML = [
+        dashboardSummaryTile('Operações', String(stats.total), stats.wins + ' Win · ' + stats.losses + ' Loss · ' + stats.breakEvens + ' BE'),
+        dashboardSummaryTile('Taxa de Win (sem BE)', dashboardPercent(stats.winRate), stats.wins + ' acertos em ' + (stats.wins + stats.losses) + ' operações decididas', 'text-emerald-300'),
+        dashboardSummaryTile('Taxa de Loss (sem BE)', dashboardPercent(stats.lossRate), stats.losses + ' perdas em ' + (stats.wins + stats.losses) + ' operações decididas', 'text-rose-300'),
+        dashboardSummaryTile('Acerto contando BE como erro', dashboardPercent(stats.winRateIncludingBreakEven), stats.wins + ' vitórias ÷ todas as operações', 'text-emerald-300'),
+        dashboardSummaryTile('Resultado líquido', dashboardSignedMoney(stats.totalPnl), (isValueHidden ? '••••••' : dashboardPercent(openingBalance > 0 ? stats.totalPnl / openingBalance * 100 : 0) + ' sobre o saldo de abertura'), dashboardTone(stats.totalPnl)),
+        dashboardSummaryTile('Fator de lucro', dashboardFactor(stats.profitFactor), 'Ganhos brutos ÷ perdas brutas')
+      ].join('');
+      const cards = document.getElementById('dash-cards');
+      if (cards) {
+        const visible = dashboardLayout.filter(item => item.visible);
+        cards.innerHTML = visible.length ? visible.map(item => '<div class="' + (item.size === 2 ? 'md:col-span-2 xl:col-span-4' : 'md:col-span-1 xl:col-span-2') + '">' + dashboardCardHtml(item.id, stats, filtered, openingBalance, currentCapital, range, today) + '</div>').join('') :
+          '<div class="asrv-card text-center text-sm text-slate-400 md:col-span-2 xl:col-span-4">Todos os cards estão ocultos. <button type="button" class="ml-2 text-blue-300" onclick="restoreDashboardLayout()">Restaurar dashboard</button></div>';
+      }
+      if (!document.getElementById('dash-customizer')?.classList.contains('hidden')) renderDashboardCustomizer();
+      renderDashboardEquityChart(filtered);
+      const visibilityButton = document.getElementById('dash-toggle-values');
+      if (visibilityButton) visibilityButton.textContent = isValueHidden ? 'Mostrar valores' : 'Ocultar valores';
+    }
+
+    function renderDashboardEquityChart(list) {
+      const ctx = document.getElementById('dash-equity-chart')?.getContext('2d');
+      if (!ctx || isValueHidden) {
+        if (dashboardEquityChartInstance) { dashboardEquityChartInstance.destroy(); dashboardEquityChartInstance = null; }
         return;
       }
-      tbody.innerHTML = orderedTrades.map((t, idx) => {
-        const isBE = isBreakEven(t.pnl);
-        const statusBadge = isBE
-          ? `<span class="asrv-badge asrv-badge--neutral">BREAK EVEN</span>`
-          : `<span class="asrv-badge ${t.pnl > 0 ? 'asrv-badge--success' : 'asrv-badge--danger'}">${t.pnl > 0 ? 'WIN' : 'LOSS'}</span>`;
-
-        return `
-          <tr>
-            <td class="text-gray-500">${idx + 1}</td>
-            <td class="font-medium">${formatShortDate(t.date)}</td>
-            <td class="font-bold text-white">${t.asset}${t.risk_reward ? ` · R/R 1:${String(t.risk_reward).replace('.', ',')}` : ''}</td>
-            <td><span class="asrv-badge ${t.type === 'Compra' ? 'asrv-badge--success' : 'asrv-badge--danger'}">${t.type}</span></td>
-            <td><span class="asrv-badge ${t.session === 'night' ? 'asrv-badge--orange' : 'asrv-badge--info'}">${sessionLabel(t.session)}</span></td>
-            <td>${t.lots}</td>
-            <td class="font-bold ${isBE ? 'text-gray-300' : (t.pnl > 0 ? 'text-emerald-400' : 'text-red-400')}">${isValueHidden ? '••••••' : (isBE ? `${t.pnl.toFixed(2)} (BE)` : (t.pnl > 0 ? '+' : '') + t.pnl.toFixed(2))}</td>
-            <td>${statusBadge}</td>
-            <td class="text-right">
-              ${!isValueHidden && screenshotUrls[t.id] ? `<a href="${screenshotUrls[t.id]}" target="_blank" rel="noopener noreferrer" class="asrv-trade-card__action mr-2" aria-label="Ver print da operação"><i class="fa-solid fa-image"></i></a>` : ''}
-              <button onclick="editTrade('${t.id}')" class="asrv-trade-card__action mr-2" aria-label="Editar operação"><i class="fa-solid fa-pen-to-square"></i></button>
-              <button onclick="deleteTrade('${t.id}')" class="asrv-trade-card__action asrv-trade-card__action--danger" aria-label="Eliminar operação"><i class="fa-solid fa-trash"></i></button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    function renderEquityChart() {
-      const ctx = document.getElementById('equityChart')?.getContext('2d');
-      if (!ctx) return;
-      let currentAcc = initialBalance;
-      const chartLabels = ['Start'];
-      const chartData = [initialBalance];
-
-      trades.forEach((t, i) => {
-        currentAcc += t.pnl;
-        chartLabels.push(`${i + 1}`);
-        chartData.push(currentAcc);
-      });
-
-      if (equityChartInstance) equityChartInstance.destroy();
-
-      const gradient = ctx.createLinearGradient(0, 0, 0, 300);
-      gradient.addColorStop(0, 'rgba(16, 185, 129, 0.3)');
-      gradient.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
-
-      equityChartInstance = new Chart(ctx, {
+      if (dashboardEquityChartInstance) dashboardEquityChartInstance.destroy();
+      const ordered = [...list].sort((a, b) => a.date.localeCompare(b.date));
+      let pnl = 0;
+      const labels = ['Início'], values = [0];
+      ordered.forEach((trade, index) => { pnl += trade.pnl; labels.push(String(index + 1)); values.push(pnl); });
+      dashboardEquityChartInstance = new Chart(ctx, {
         type: 'line',
-        data: {
-          labels: chartLabels,
-          datasets: [{
-            label: 'Patrimônio',
-            data: chartData,
-            borderColor: '#a7dccb',
-            borderWidth: 2.5,
-            fill: true,
-            backgroundColor: gradient,
-            tension: 0.3,
-            pointRadius: chartData.length > 30 ? 0 : 3
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            x: { grid: { color: '#2e3142' }, ticks: { color: '#9698ae' } },
-            y: { grid: { color: '#2e3142' }, ticks: { color: '#9698ae' } }
-          }
-        }
+        data: { labels, datasets: [{ data: values, borderColor: '#a7dccb', backgroundColor: 'rgba(16,185,129,.12)', fill: true, borderWidth: 2.5, tension: .25, pointRadius: values.length > 30 ? 0 : 3 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#9698ae' }, grid: { color: '#2e3142' } }, y: { ticks: { color: '#9698ae' }, grid: { color: '#2e3142' } } } }
       });
+    }
+
+    function clearDashboardFilters() {
+      document.getElementById('dash-filter-period').value = 'all';
+      document.getElementById('dash-filter-asset').value = 'all';
+      document.getElementById('dash-filter-session').value = 'all';
+      document.getElementById('dash-filter-result').value = 'all';
+      document.getElementById('dash-filter-start').value = '';
+      document.getElementById('dash-filter-end').value = '';
+      renderDashboard();
+    }
+
+    function saveDashboardGoal(value) {
+      const parsed = Number(String(value).replace(',', '.'));
+      dashboardGoal = Number.isFinite(parsed) && parsed > 0 ? parsed : '';
+      try {
+        if (dashboardGoal) localStorage.setItem('asrv-dashboard-goal-v1', String(dashboardGoal));
+        else localStorage.removeItem('asrv-dashboard-goal-v1');
+      } catch {}
+      renderDashboard();
+    }
+
+    function toggleDashboardCustomizer() {
+      document.getElementById('dash-customizer').classList.toggle('hidden');
+      renderDashboardCustomizer();
+    }
+
+    function restoreDashboardLayout() {
+      dashboardLayout = dashboardCardDefaults.map(item => ({ ...item }));
+      saveDashboardLayout();
+      renderDashboard();
+    }
+
+    function toggleDashboardCard(id) {
+      dashboardLayout = dashboardLayout.map(item => item.id === id ? { ...item, visible: !item.visible } : item);
+      saveDashboardLayout();
+      renderDashboard();
+    }
+
+    function resizeDashboardCard(id, size) {
+      dashboardLayout = dashboardLayout.map(item => item.id === id ? { ...item, size: size === 2 ? 2 : 1 } : item);
+      saveDashboardLayout();
+      renderDashboard();
+    }
+
+    function moveDashboardCard(id, direction) {
+      const from = dashboardLayout.findIndex(item => item.id === id);
+      const to = from + direction;
+      if (from < 0 || to < 0 || to >= dashboardLayout.length) return;
+      const [item] = dashboardLayout.splice(from, 1);
+      dashboardLayout.splice(to, 0, item);
+      saveDashboardLayout();
+      renderDashboard();
+    }
+
+    function startDashboardCardDrag(event, id) {
+      dashboardDraggingCard = id;
+      event.dataTransfer.setData('text/plain', id);
+      event.dataTransfer.effectAllowed = 'move';
+    }
+
+    function dropDashboardCard(event, id) {
+      event.preventDefault();
+      const source = dashboardDraggingCard || event.dataTransfer.getData('text/plain');
+      if (!source || source === id) return;
+      const from = dashboardLayout.findIndex(item => item.id === source);
+      const to = dashboardLayout.findIndex(item => item.id === id);
+      if (from >= 0 && to >= 0) {
+        const [item] = dashboardLayout.splice(from, 1);
+        dashboardLayout.splice(to, 0, item);
+        saveDashboardLayout();
+        renderDashboard();
+      }
+      dashboardDraggingCard = null;
+    }
+
+    function updateDashboardMetrics() {
+      renderDashboard();
     }
 
     function renderAssetChart() {
-      const ctx = document.getElementById('assetChart')?.getContext('2d');
-      if (!ctx) return;
-      const counts = {};
-      trades.forEach(t => counts[t.asset] = (counts[t.asset] || 0) + 1);
-      if (assetChartInstance) assetChartInstance.destroy();
-      assetChartInstance = new Chart(ctx, {
-        type: 'bar',
-        data: {
-          labels: Object.keys(counts).length ? Object.keys(counts) : ['Nenhum ativo'],
-          datasets: [{ label: 'Operações', data: Object.keys(counts).length ? Object.values(counts) : [0], backgroundColor: '#c4b5fd', borderRadius: 6 }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
+      // Os indicadores de ativos agora são renderizados no card "Desempenho por ativo".
     }
 
     function renderStatsCharts() {
