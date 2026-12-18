@@ -446,7 +446,7 @@ export function JournalScreen({ onSignedOut }: { onSignedOut: () => void }) {
               />
             ) : null}
 
-            {tab === 'dashboard' ? <DashboardTab snapshot={snapshot} hidden={hidden} /> : null}
+            {tab === 'dashboard' ? <DashboardTab snapshot={snapshot} hidden={hidden} onToggleHidden={() => setHidden((current) => !current)} /> : null}
 
             {tab === 'plan' ? (
               <PlanTab streak={snapshot.discipline.streak} plans={snapshot.dailyPlans} onSave={handleSaveDailyPlan} />
