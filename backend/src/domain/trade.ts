@@ -7,6 +7,24 @@ export type TradeType = 'Compra' | 'Venda';
 /** Sessão do mercado: abertura da manhã (`day`) ou da noite (`night`). */
 export type TradeSession = 'day' | 'night';
 
+/** Desfecho do preço após mover o stop para o breakeven. */
+export type BreakEvenOutcome = 'sl' | 'tp';
+
+const BREAK_EVEN_NOTE_MARKER = /\n?\[\[ASRV_BE_OUTCOME:(sl|tp)\]\]\s*$/;
+
+/** Mantém o desfecho no campo notes existente para sincronizar sem alterar o schema remoto. */
+export function decodeBreakEvenOutcomeFromNotes(value: string | null | undefined): { notes: string; breakEvenOutcome?: BreakEvenOutcome } {
+  const notes = value ?? '';
+  const match = BREAK_EVEN_NOTE_MARKER.exec(notes);
+  if (!match) return { notes };
+  return { notes: notes.slice(0, match.index).trimEnd(), breakEvenOutcome: match[1] as BreakEvenOutcome };
+}
+
+export function encodeBreakEvenOutcomeInNotes(value: string | null | undefined, outcome?: BreakEvenOutcome): string {
+  const cleanNotes = decodeBreakEvenOutcomeFromNotes(value).notes.trimEnd();
+  return outcome ? cleanNotes + (cleanNotes ? '\n' : '') + '[[ASRV_BE_OUTCOME:' + outcome + ']]' : cleanNotes;
+}
+
 export interface Trade {
   id: string;
   date: string;
@@ -17,6 +35,7 @@ export interface Trade {
   lots: number;
   pnl: number;
   riskReward?: number;
+  breakEvenOutcome?: BreakEvenOutcome;
   notes: string;
   /** Caminho do print no bucket do Supabase Storage ('' quando não há print). */
   screenshotPath: string;
@@ -32,6 +51,7 @@ export interface TradeInput {
   lots: number;
   pnl: number;
   riskReward?: number;
+  breakEvenOutcome?: BreakEvenOutcome;
   notes?: string;
   screenshotPath?: string;
 }
@@ -98,6 +118,11 @@ export function createTrade(input: TradeInput, options: CreateTradeOptions = {})
     throw new DomainError('INVALID_RISK_REWARD', 'Informe um risco/retorno maior que zero, por exemplo 3 para 1:3.');
   }
 
+  if (input.breakEvenOutcome !== undefined && input.breakEvenOutcome !== 'sl' && input.breakEvenOutcome !== 'tp') {
+    throw new DomainError('INVALID_BE_OUTCOME', 'Desfecho do breakeven inválido.');
+  }
+
+  const breakEvenOutcome = isBreakEven(input.pnl) ? input.breakEvenOutcome : undefined;
   const id = input.id?.trim() || options.generateId?.() || defaultId();
 
   return {
@@ -109,6 +134,7 @@ export function createTrade(input: TradeInput, options: CreateTradeOptions = {})
     lots: input.lots,
     pnl: input.pnl,
     riskReward: input.riskReward,
+    breakEvenOutcome,
     notes: input.notes?.trim() ?? '',
     screenshotPath: normalizeScreenshotPath(input.screenshotPath),
   };
