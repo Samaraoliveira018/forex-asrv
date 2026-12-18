@@ -4,6 +4,7 @@ export type DomainErrorCode =
   | 'INVALID_LOTS'
   | 'INVALID_PNL'
   | 'INVALID_RISK_REWARD'
+  | 'INVALID_BE_OUTCOME'
   | 'INVALID_TYPE'
   | 'INVALID_SESSION'
   | 'INVALID_BALANCE'
