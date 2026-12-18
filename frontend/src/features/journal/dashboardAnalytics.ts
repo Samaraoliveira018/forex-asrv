@@ -11,6 +11,7 @@ export interface OutcomeSummary {
   averageWin: number;
   averageLoss: number;
   winRate: number;
+  lossRate: number;
   winRateIncludingBreakEven: number;
   profitFactor: number;
   averageWinLossRatio: number;
@@ -87,6 +88,7 @@ function summarizeGroup(trades: readonly Trade[], startingBalance = 0): OutcomeS
     averageWin: wins.length > 0 ? grossProfit / wins.length : 0,
     averageLoss: losses.length > 0 ? grossLoss / losses.length : 0,
     winRate: wins.length + losses.length > 0 ? (wins.length / (wins.length + losses.length)) * 100 : 0,
+    lossRate: wins.length + losses.length > 0 ? (losses.length / (wins.length + losses.length)) * 100 : 0,
     winRateIncludingBreakEven: trades.length > 0 ? (wins.length / trades.length) * 100 : 0,
     profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Number.POSITIVE_INFINITY : 0,
     averageWinLossRatio: wins.length > 0 && losses.length > 0 && grossLoss > 0
