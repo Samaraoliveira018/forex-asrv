@@ -331,7 +331,7 @@
             <p class="asrv-page-subtitle">Visão geral das suas operações, resultados e disciplina.</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button type="button" class="rounded-lg border border-brand-border px-3 py-2 text-sm text-slate-300 hover:bg-gray-800" onclick="toggleVisibility()">
+            <button type="button" id="dash-toggle-values" class="rounded-lg border border-brand-border px-3 py-2 text-sm text-slate-300 hover:bg-gray-800" onclick="toggleVisibility()">
               <i class="fa-solid fa-eye mr-2" aria-hidden="true"></i>Mostrar/ocultar valores
             </button>
             <button type="button" class="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-500" onclick="toggleDashboardCustomizer()">
@@ -2500,7 +2500,7 @@ function parseSimulationNumber(value) {
       list.innerHTML = dashboardLayout.map((item, index) => {
         const id = item.id;
         const label = dashboardCardLabels[id];
-        return '<div draggable="true" ondragstart="startDashboardCardDrag(event, \' ' + id + '\')" ondragover="event.preventDefault()" ondrop="dropDashboardCard(event, \' ' + id + '\')" ondragend="dashboardDraggingCard=null" class="flex flex-wrap items-center gap-3 rounded-lg border border-brand-border bg-gray-900/70 p-3 ' + (item.visible ? '' : 'opacity-50') + '">' +
+        return '<div draggable="true" ondragstart="startDashboardCardDrag(event, \' + id + '\')" ondragover="event.preventDefault()" ondrop="dropDashboardCard(event, \' + id + '\')" ondragend="dashboardDraggingCard=null" class="flex flex-wrap items-center gap-3 rounded-lg border border-brand-border bg-gray-900/70 p-3 ' + (item.visible ? '' : 'opacity-50') + '">' +
           '<span class="cursor-grab text-slate-500"><i class="fa-solid fa-grip-vertical"></i></span><span class="min-w-0 flex-1 text-sm font-semibold">' + label + '</span>' +
           '<div class="flex items-center gap-1"><button type="button" aria-label="Tamanho 1 para ' + label + '" aria-pressed="' + (item.size === 1) + '" class="rounded px-2.5 py-1 text-xs font-bold ' + (item.size === 1 ? 'bg-blue-600 text-white' : 'bg-gray-700 text-slate-300') + '" onclick="resizeDashboardCard(\'' + id + '\',1)">1</button>' +
           '<button type="button" aria-label="Tamanho 2 para ' + label + '" aria-pressed="' + (item.size === 2) + '" class="rounded px-2.5 py-1 text-xs font-bold ' + (item.size === 2 ? 'bg-blue-600 text-white' : 'bg-gray-700 text-slate-300') + '" onclick="resizeDashboardCard(\'' + id + '\',2)">2</button></div>' +
