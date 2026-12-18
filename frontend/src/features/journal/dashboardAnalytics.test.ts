@@ -24,6 +24,7 @@ describe('summarizeDashboardTrades', () => {
       averageWin: 25,
       averageLoss: 20,
       winRateIncludingBreakEven: 50,
+      lossRate: 33.33333333333333,
       profitFactor: 2.5,
       averageWinLossRatio: 1.25,
       riskRewardCount: 3,
