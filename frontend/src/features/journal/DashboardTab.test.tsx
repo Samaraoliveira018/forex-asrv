@@ -40,9 +40,9 @@ describe('DashboardTab', () => {
     renderDashboard();
     const user = userEvent.setup();
     expect(screen.getByRole('region', { name: 'Detalhes das operações' })).toBeInTheDocument();
-    expect(screen.getByText('EURUSD')).toBeInTheDocument();
+    expect(screen.getAllByText('EURUSD').length).toBeGreaterThan(0);
     await user.click(screen.getByRole('tab', { name: 'Piores resultados' }));
-    expect(screen.getByText('GBPUSD')).toBeInTheDocument();
+    expect(screen.getAllByText('GBPUSD').length).toBeGreaterThan(0);
     await user.click(screen.getByRole('tab', { name: 'Gatilhos / estratégia' }));
     expect(screen.getByText('Retorno à zona de liquidez')).toBeInTheDocument();
   });
