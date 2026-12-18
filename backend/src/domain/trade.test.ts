@@ -132,7 +132,7 @@ describe('createTrade', () => {
 describe('break-even note metadata', () => {
   it('codifica e decodifica o desfecho sem expor o marcador nas observações', () => {
     const encoded = encodeBreakEvenOutcomeInNotes('rompimento', 'tp');
-    expect(encoded).toBe('rompimento\\n[[ASRV_BE_OUTCOME:tp]]');
+    expect(encoded).toBe('rompimento\n[[ASRV_BE_OUTCOME:tp]]');
     expect(decodeBreakEvenOutcomeFromNotes(encoded)).toEqual({ notes: 'rompimento', breakEvenOutcome: 'tp' });
   });
 
