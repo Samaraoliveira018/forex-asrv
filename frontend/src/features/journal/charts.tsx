@@ -21,6 +21,7 @@ export function EquityChart({
   hidden?: boolean;
 }) {
   const values = [initialBalance];
+  const labels = ['Início', ...trades.map((trade) => formatChartDate(trade.date))];
   for (const trade of trades) {
     values.push((values.at(-1) ?? initialBalance) + trade.pnl);
   }
@@ -85,6 +86,11 @@ export function EquityChart({
           strokeLinejoin="round"
           strokeLinecap="round"
         />
+        {[...new Set([0, Math.floor((values.length - 1) / 2), values.length - 1])].map((index) => (
+          <text key={'date-' + index} x={x(index)} y={height - 5} fill={CHART_COLORS.label} fontSize="10" textAnchor={index === 0 ? 'start' : index === values.length - 1 ? 'end' : 'middle'}>
+            {labels[index]}
+          </text>
+        ))}
         {values.length <= 30
           ? values.map((value, index) => (
               <circle
@@ -242,6 +248,11 @@ export function DonutChart({
       </div>
     </div>
   );
+}
+
+function formatChartDate(value: string): string {
+  if (/^\\d{4}-\\d{2}$/.test(value)) return value.slice(5) + '/' + value.slice(0, 4);
+  return value.length >= 10 ? value.slice(8, 10) + '/' + value.slice(5, 7) : value;
 }
 
 function formatCompact(value: number): string {

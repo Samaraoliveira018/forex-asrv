@@ -3,6 +3,8 @@ export type { DomainErrorCode } from './domain/errors';
 
 export {
   BREAK_EVEN_TOLERANCE,
+  decodeBreakEvenOutcomeFromNotes,
+  encodeBreakEvenOutcomeInNotes,
   createTrade,
   isBreakEven,
   isIsoDate,
@@ -11,7 +13,7 @@ export {
   isStop,
   sessionLabel,
 } from './domain/trade';
-export type { Trade, TradeInput, TradeSession, TradeType } from './domain/trade';
+export type { BreakEvenOutcome, Trade, TradeInput, TradeSession, TradeType } from './domain/trade';
 
 export { calculateStreak, evaluateDiscipline } from './domain/discipline';
 export type { DisciplineInput, DisciplineResult, Violation, ViolationKind } from './domain/discipline';

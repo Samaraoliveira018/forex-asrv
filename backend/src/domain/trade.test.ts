@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   createTrade,
+  decodeBreakEvenOutcomeFromNotes,
+  encodeBreakEvenOutcomeInNotes,
   isBreakEven,
   isIsoDate,
   isStop,
@@ -41,6 +43,16 @@ describe('createTrade', () => {
       notes: '',
       screenshotPath: '',
     });
+  });
+
+  it('registra o desfecho do breakeven sem alterar operações que não são BE', () => {
+    expect(createTrade({ ...input, pnl: 0, breakEvenOutcome: 'sl' }).breakEvenOutcome).toBe('sl');
+    expect(createTrade({ ...input, pnl: 0, breakEvenOutcome: 'tp' }).breakEvenOutcome).toBe('tp');
+    expect(createTrade({ ...input, pnl: 10, breakEvenOutcome: 'tp' }).breakEvenOutcome).toBeUndefined();
+  });
+
+  it('rejeita desfecho de breakeven desconhecido', () => {
+    expectDomainError(() => createTrade({ ...input, pnl: 0, breakEvenOutcome: 'other' as never }), 'INVALID_BE_OUTCOME');
   });
 
   it('aceita a sessão da noite e assume o dia quando não informada', () => {
@@ -114,6 +126,18 @@ describe('createTrade', () => {
       () => createTrade({ ...input, type: 'Swap' as never }),
       'INVALID_TYPE',
     );
+  });
+});
+
+describe('break-even note metadata', () => {
+  it('codifica e decodifica o desfecho sem expor o marcador nas observações', () => {
+    const encoded = encodeBreakEvenOutcomeInNotes('rompimento', 'tp');
+    expect(encoded).toBe('rompimento\n[[ASRV_BE_OUTCOME:tp]]');
+    expect(decodeBreakEvenOutcomeFromNotes(encoded)).toEqual({ notes: 'rompimento', breakEvenOutcome: 'tp' });
+  });
+
+  it('mantém observações antigas sem alteração', () => {
+    expect(decodeBreakEvenOutcomeFromNotes('entrada por pullback')).toEqual({ notes: 'entrada por pullback' });
   });
 });
 

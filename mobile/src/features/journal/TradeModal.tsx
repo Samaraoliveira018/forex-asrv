@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import { parseRiskReward, type Trade, type TradeInput, type TradeSession, type TradeType } from '@asrv/backend';
+import { parseRiskReward, type BreakEvenOutcome, type Trade, type TradeInput, type TradeSession, type TradeType } from '@asrv/backend';
 import {
   Alert,
   Button,
@@ -26,6 +26,7 @@ type FormState = {
   pnl: string;
   notes: string;
   riskReward: string;
+  breakEvenOutcome?: BreakEvenOutcome;
 };
 
 const typeOptions: ReadonlyArray<{ value: TradeType; label: string }> = [
@@ -156,6 +157,7 @@ export function TradeModal({
           pnl: numberFrom(form.pnl),
           notes: form.notes,
           riskReward: parseRiskReward(form.riskReward),
+          breakEvenOutcome: form.breakEvenOutcome,
           screenshotPath: trade?.screenshotPath ?? '',
         },
         screenshot,
@@ -312,6 +314,7 @@ function formFor(trade: Trade | null): FormState {
     pnl: trade ? String(trade.pnl) : '',
     riskReward: trade?.riskReward === undefined ? '' : String(trade.riskReward).replace('.', ','),
     notes: trade?.notes ?? '',
+    breakEvenOutcome: trade?.breakEvenOutcome,
   };
 }
 

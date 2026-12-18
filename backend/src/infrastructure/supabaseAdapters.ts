@@ -9,6 +9,7 @@ import type {
 } from '../application/ports';
 import { type DailyPlan } from '../domain/dailyPlan';
 import { DomainError } from '../domain/errors';
+import { decodeBreakEvenOutcomeFromNotes, encodeBreakEvenOutcomeInNotes, isBreakEven } from '../domain/trade';
 import type { Trade } from '../domain/trade';
 import { BackendError, type BackendErrorCode } from './errors';
 import type { SupabaseClientLike } from './supabaseClient';
@@ -61,7 +62,7 @@ export function createSupabaseTradeRepository(
             lots: trade.lots,
             pnl: trade.pnl,
             risk_reward: trade.riskReward ?? null,
-            notes: trade.notes,
+            notes: encodeBreakEvenOutcomeInNotes(trade.notes, trade.breakEvenOutcome),
             screenshot_path: trade.screenshotPath,
           },
           { onConflict: 'user_id,id' },
@@ -391,6 +392,7 @@ function toTrade(row: TradeRow): Trade {
     throw new BackendError('MAPPING_FAILED', 'Operação inválida recebida do banco.');
   }
 
+  const decodedNotes = decodeBreakEvenOutcomeFromNotes(row.notes);
   return {
     id: row.id,
     date: row.date,
@@ -400,7 +402,8 @@ function toTrade(row: TradeRow): Trade {
     lots,
     pnl,
     riskReward: row.risk_reward == null ? undefined : Number(row.risk_reward),
-    notes: row.notes ?? '',
+    ...(isBreakEven(pnl) && decodedNotes.breakEvenOutcome ? { breakEvenOutcome: decodedNotes.breakEvenOutcome } : {}),
+    notes: decodedNotes.notes,
     screenshotPath: row.screenshot_path ?? '',
   };
 }

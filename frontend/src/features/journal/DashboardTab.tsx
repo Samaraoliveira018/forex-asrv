@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
-import type { JournalSnapshot } from '@asrv/backend';
+import { isBreakEven, type Trade, type JournalSnapshot } from '@asrv/backend';
 import { EquityChart } from './charts';
-import { money, signedMoney, today } from './format';
+import { formatDate, money, signedMoney, today } from './format';
 import { summarizeDashboardTrades } from './dashboardAnalytics';
 
 type Period = 'all' | 'today' | 'week' | '7d' | '30d' | 'month' | 'custom';
 type SessionFilter = 'all' | 'day' | 'night';
 type ResultFilter = 'all' | 'win' | 'loss' | 'be';
-type DashboardCardId = 'goal' | 'activity' | 'recovery' | 'winLoss' | 'riskReturn' | 'drawdown' | 'consistency' | 'discipline' | 'sessions' | 'weekdays' | 'assets' | 'equity';
+type DashboardCardId = 'goal' | 'balance' | 'activity' | 'recovery' | 'winLoss' | 'riskReturn' | 'drawdown' | 'consistency' | 'discipline' | 'sessions' | 'weekdays' | 'assets' | 'equity';
+type DetailsTab = 'best' | 'worst' | 'triggers';
+type EquityPeriod = 'day' | 'week' | 'month';
 
 interface DashboardCardConfig {
   id: DashboardCardId;
@@ -19,6 +21,7 @@ const LAYOUT_KEY = 'asrv-dashboard-layout-v1';
 const GOAL_KEY = 'asrv-dashboard-goal-v1';
 const CARD_LABELS: Record<DashboardCardId, string> = {
   goal: 'Meta do capital',
+  balance: 'Saldo total',
   activity: 'Operações por período',
   recovery: 'Recuperação',
   winLoss: 'Ganho/Perda média',
@@ -33,6 +36,7 @@ const CARD_LABELS: Record<DashboardCardId, string> = {
 };
 const DEFAULT_LAYOUT: DashboardCardConfig[] = [
   { id: 'goal', visible: true, size: 1 },
+  { id: 'balance', visible: true, size: 1 },
   { id: 'activity', visible: true, size: 1 },
   { id: 'recovery', visible: true, size: 1 },
   { id: 'winLoss', visible: true, size: 1 },
@@ -66,6 +70,9 @@ export function DashboardTab({
   const [draggingId, setDraggingId] = useState<DashboardCardId | null>(null);
   const [layout, setLayout] = useState<DashboardCardConfig[]>(readLayout);
   const [goalDraft, setGoalDraft] = useState(readGoal);
+  const [detailsTab, setDetailsTab] = useState<DetailsTab>('best');
+  const [equityPeriod, setEquityPeriod] = useState<EquityPeriod>('day');
+  const [selectedScreenshot, setSelectedScreenshot] = useState<string | null>(null);
 
   useEffect(() => {
     try { window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* preferência local */ }
@@ -105,6 +112,14 @@ export function DashboardTab({
     () => summarizeDashboardTrades(filteredTrades, openingBalance),
     [filteredTrades, openingBalance],
   );
+  const breakEvenTrades = filteredTrades.filter((trade) => isBreakEven(trade.pnl));
+  const breakEvenToStop = breakEvenTrades.filter((trade) => trade.breakEvenOutcome === 'sl').length;
+  const breakEvenToTake = breakEvenTrades.filter((trade) => trade.breakEvenOutcome === 'tp').length;
+  const breakEvenUnclassified = breakEvenTrades.length - breakEvenToStop - breakEvenToTake;
+  const bestTrades = [...filteredTrades].filter((trade) => !isBreakEven(trade.pnl)).sort((a, b) => b.pnl - a.pnl).slice(0, 5);
+  const worstTrades = [...filteredTrades].filter((trade) => !isBreakEven(trade.pnl)).sort((a, b) => a.pnl - b.pnl).slice(0, 5);
+  const triggerTrades = [...filteredTrades].filter((trade) => trade.notes.trim()).sort((a, b) => b.date.localeCompare(a.date));
+  const equityTrades = useMemo(() => groupTradesByPeriod(filteredTrades, equityPeriod), [filteredTrades, equityPeriod]);
   const currentCapital = snapshot.stats.balance;
   const goal = Number(goalDraft.replace(',', '.'));
   const hasGoal = goalDraft.trim() !== '' && Number.isFinite(goal) && goal > 0;
@@ -168,6 +183,14 @@ export function DashboardTab({
 
   function renderCard(id: DashboardCardId): ReactNode {
     switch (id) {
+      case 'balance':
+        return (
+          <Panel title="Saldo total" subtitle="Resumo do capital inicial e do resultado acumulado no diário inteiro.">
+            <div className="rounded-lg bg-[#11131c] p-3"><p className="text-xs text-slate-400">Capital atual</p><p className="mt-1 text-2xl font-bold text-emerald-200">{money(currentCapital, hidden)}</p></div>
+            <div className="grid grid-cols-2 gap-3"><Metric label="Capital inicial" value={money(snapshot.initialBalance, hidden)} /><Metric label="Resultado acumulado" value={signedMoney(snapshot.stats.totalPnl, hidden)} tone={toneClass(snapshot.stats.totalPnl)} /></div>
+          </Panel>
+        );
+
       case 'goal':
         return (
           <Panel title="Meta do capital" subtitle="Acompanhe o progresso em relação à meta que você definir.">
@@ -282,7 +305,10 @@ export function DashboardTab({
         );
 
       case 'equity':
-        return <Panel title="Evolução do resultado" subtitle="Curva acumulada de ganhos e perdas do recorte selecionado; começa em zero."><EquityChart initialBalance={0} trades={filteredTrades} hidden={hidden} /></Panel>;
+        return <Panel title="Evolução do saldo" subtitle="A curva começa no capital de abertura do período e soma os resultados das operações.">
+          <label className="block max-w-48 text-xs font-semibold text-slate-300">Visualização<select aria-label="Período do gráfico de saldo" className={SELECT_CLASS} value={equityPeriod} onChange={(event) => setEquityPeriod(event.target.value as EquityPeriod)}><option value="day">Diário</option><option value="week">Semanal</option><option value="month">Mensal</option></select></label>
+          <EquityChart initialBalance={openingBalance} trades={equityTrades} hidden={hidden} />
+        </Panel>;
     }
   }
 
@@ -324,6 +350,16 @@ export function DashboardTab({
         <SummaryTile label="Fator de lucro" value={formatFactor(analytics.profitFactor)} detail="Ganhos brutos ÷ perdas brutas" />
       </section>
 
+      <section className="rounded-xl border border-[#2e3142] bg-[#181b27] p-4" aria-label="Desfecho dos breakevens">
+        <div className="mb-3"><h2 className="font-semibold text-white">O que aconteceu depois do BE?</h2><p className="mt-1 text-xs text-slate-400">Classifique o resultado ao editar uma operação com breakeven. Registros antigos ficam como não informados.</p></div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Metric label="Total BE" value={String(breakEvenTrades.length)} tone="text-amber-300" />
+          <Metric label="BE → SL" value={String(breakEvenToStop)} tone="text-rose-300" />
+          <Metric label="BE → TP" value={String(breakEvenToTake)} tone="text-emerald-300" />
+          <Metric label="Não informado" value={String(breakEvenUnclassified)} />
+        </div>
+      </section>
+
       {customizing ? <section className="rounded-xl border border-[#34384a] bg-[#181b27] p-4" aria-label="Personalizar dashboard">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold text-white">Personalizar dashboard</h2><p className="text-xs text-slate-400">Arraste para reorganizar, escolha o tamanho e controle a visibilidade dos cards.</p></div>
           <button type="button" className="rounded-lg border border-[#34384a] px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-[#222635]" onClick={restoreLayout}><i className="fa-solid fa-rotate-left mr-2" aria-hidden="true" />Restaurar padrão</button>
@@ -339,8 +375,86 @@ export function DashboardTab({
       {visibleCards.length ? <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores personalizáveis">
         {visibleCards.map((item) => <div key={item.id} className={item.size === 2 ? 'md:col-span-2 xl:col-span-4' : 'md:col-span-1 xl:col-span-2'}>{renderCard(item.id)}</div>)}
       </section> : <section className="rounded-xl border border-[#2e3142] bg-[#181b27] p-6 text-center"><p className="text-sm text-slate-300">Todos os cards estão ocultos.</p><button type="button" className="mt-2 text-sm font-semibold text-blue-300" onClick={restoreLayout}>Restaurar dashboard</button></section>}
+
+      <section className="rounded-xl border border-[#2e3142] bg-[#181b27] p-4" aria-label="Detalhes das operações">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-white">Detalhes das operações</h2><p className="mt-1 text-xs text-slate-400">Melhores e piores resultados, além das estratégias anotadas nas operações.</p></div>
+          <div className="flex flex-wrap gap-1 rounded-lg border border-[#34384a] bg-[#11131c] p-1" role="tablist" aria-label="Tipo de detalhe">
+            <button type="button" role="tab" aria-selected={detailsTab === 'best'} className={'rounded-md px-3 py-2 text-xs font-semibold ' + (detailsTab === 'best' ? 'bg-emerald-900/60 text-emerald-200' : 'text-slate-300')} onClick={() => setDetailsTab('best')}>Melhores resultados</button>
+            <button type="button" role="tab" aria-selected={detailsTab === 'worst'} className={'rounded-md px-3 py-2 text-xs font-semibold ' + (detailsTab === 'worst' ? 'bg-rose-900/50 text-rose-200' : 'text-slate-300')} onClick={() => setDetailsTab('worst')}>Piores resultados</button>
+            <button type="button" role="tab" aria-selected={detailsTab === 'triggers'} className={'rounded-md px-3 py-2 text-xs font-semibold ' + (detailsTab === 'triggers' ? 'bg-violet-900/50 text-violet-200' : 'text-slate-300')} onClick={() => setDetailsTab('triggers')}>Gatilhos / estratégia</button>
+          </div>
+        </div>
+        {detailsTab === 'triggers' ? (
+          <div className="space-y-2">{triggerTrades.length ? triggerTrades.slice(0, 8).map((trade) => <article key={trade.id} className="rounded-lg border border-[#303344] bg-[#11131c] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold text-white">{trade.asset} · {trade.type === 'Compra' ? 'Long' : 'Short'} · {trade.session === 'night' ? 'Noite' : 'Dia'}</p><span className={'text-sm font-semibold ' + toneClass(trade.pnl)}>{signedMoney(trade.pnl, hidden)}</span></div>
+            <p className="mt-1 text-xs text-slate-500">{formatDate(trade.date)} · Estratégia / gatilho registrado</p><p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{trade.notes}</p>
+            {!hidden && snapshot.screenshotUrls[trade.id] ? <button type="button" className="mt-2 text-xs font-semibold text-blue-300" onClick={() => setSelectedScreenshot(snapshot.screenshotUrls[trade.id] ?? null)}>Ver print da operação</button> : null}
+          </article>) : <EmptyMessage>Nenhuma operação tem estratégia ou gatilho anotado neste filtro.</EmptyMessage>}</div>
+        ) : <TradeDetailsTable trades={detailsTab === 'best' ? bestTrades : worstTrades} hidden={hidden} screenshotUrls={snapshot.screenshotUrls} onOpenScreenshot={setSelectedScreenshot} />}
+      </section>
+
+      {selectedScreenshot ? <div role="dialog" aria-modal="true" aria-label="Print da operação" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4">
+        <div className="w-full max-w-5xl rounded-xl border border-[#34384a] bg-[#181b27] p-3"><div className="mb-2 flex justify-end"><button type="button" className="rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-[#303344]" onClick={() => setSelectedScreenshot(null)}>Fechar</button></div><img src={selectedScreenshot} alt="Print da operação" className="mx-auto max-h-[80vh] w-auto max-w-full rounded-lg object-contain" /></div>
+      </div> : null}
     </div>
   );
+}
+
+
+function TradeDetailsTable({
+  trades,
+  hidden,
+  screenshotUrls,
+  onOpenScreenshot,
+}: {
+  trades: readonly Trade[];
+  hidden: boolean;
+  screenshotUrls: Record<string, string>;
+  onOpenScreenshot: (url: string | null) => void;
+}) {
+  if (trades.length === 0) return <EmptyMessage>Não há operações decididas neste filtro.</EmptyMessage>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+        <thead><tr className="border-b border-[#34384a] text-xs text-slate-400">
+          <th className="px-3 py-3">#</th><th className="px-3 py-3">Ativo</th><th className="px-3 py-3">Direção</th><th className="px-3 py-3">Sessão</th><th className="px-3 py-3">Data</th><th className="px-3 py-3 text-right">Resultado</th><th className="px-3 py-3">R/R</th><th className="px-3 py-3">Print</th>
+        </tr></thead>
+        <tbody>{trades.map((trade, index) => {
+          const screenshotUrl = screenshotUrls[trade.id];
+          return <tr key={trade.id} className="border-b border-[#2e3142] last:border-0">
+            <td className="px-3 py-3 text-slate-500">{index + 1}</td>
+            <td className="px-3 py-3 font-semibold text-white">{trade.asset}</td>
+            <td className="px-3 py-3 text-slate-300">{trade.type === 'Compra' ? 'Long' : 'Short'}</td>
+            <td className="px-3 py-3 text-slate-300">{trade.session === 'night' ? 'Noite' : 'Dia'}</td>
+            <td className="px-3 py-3 text-slate-400">{formatDate(trade.date)}</td>
+            <td className={'px-3 py-3 text-right font-semibold ' + toneClass(trade.pnl)}>{signedMoney(trade.pnl, hidden)}</td>
+            <td className="px-3 py-3 text-slate-300">{trade.riskReward ? formatRR(trade.riskReward) : '—'}</td>
+            <td className="px-3 py-3">{!hidden && screenshotUrl ? <button type="button" className="text-blue-300 hover:text-blue-200" onClick={() => onOpenScreenshot(screenshotUrl)}>Ver imagem</button> : '—'}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function groupTradesByPeriod(trades: readonly Trade[], period: EquityPeriod): Trade[] {
+  const grouped = new Map<string, number>();
+  for (const trade of trades) {
+    const key = period === 'month' ? trade.date.slice(0, 7) : period === 'week' ? startOfWeek(trade.date) : trade.date;
+    grouped.set(key, (grouped.get(key) ?? 0) + trade.pnl);
+  }
+  const template = trades[0];
+  if (!template) return [];
+  return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, pnl], index) => ({
+    ...template,
+    id: 'equity-' + period + '-' + index,
+    date,
+    pnl,
+    riskReward: undefined,
+    breakEvenOutcome: undefined,
+    notes: '',
+    screenshotPath: '',
+  }));
 }
 
 function Panel({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {

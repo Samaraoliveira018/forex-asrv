@@ -393,6 +393,7 @@
         </section>
 
         <section id="dash-summary" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6" aria-label="Resumo do dashboard"></section>
+        <section id="dash-be-summary" class="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Desfecho dos breakevens"></section>
 
         <section id="dash-customizer" class="asrv-card hidden space-y-3" aria-label="Personalizar dashboard">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -408,6 +409,16 @@
         </section>
 
         <section id="dash-cards" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores personalizáveis"></section>
+        <section id="dash-details" class="asrv-card space-y-4" aria-label="Detalhes das operações">
+          <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-semibold text-white">Detalhes das operações</h3><p class="mt-1 text-xs text-slate-400">Melhores e piores resultados e estratégias anotadas nas operações.</p></div>
+            <div class="flex flex-wrap gap-1 rounded-lg border border-brand-border bg-gray-900 p-1" role="tablist" aria-label="Tipo de detalhe">
+              <button type="button" id="dash-details-best" role="tab" aria-selected="true" onclick="setDashboardDetailsTab('best')" class="rounded-md bg-emerald-900/60 px-3 py-2 text-xs font-semibold text-emerald-200">Melhores resultados</button>
+              <button type="button" id="dash-details-worst" role="tab" aria-selected="false" onclick="setDashboardDetailsTab('worst')" class="rounded-md px-3 py-2 text-xs font-semibold text-slate-300">Piores resultados</button>
+              <button type="button" id="dash-details-triggers" role="tab" aria-selected="false" onclick="setDashboardDetailsTab('triggers')" class="rounded-md px-3 py-2 text-xs font-semibold text-slate-300">Gatilhos / estratégia</button>
+            </div>
+          </div>
+          <div id="dash-details-content"></div>
+        </section>
       </section>
 
       <!-- TAB 3: PLANO OPERACIONAL -->
@@ -572,7 +583,16 @@
               <i class="fa-solid fa-scale-balanced"></i> Break Even (0x0)
             </button>
           </div>
-          <input type="number" id="form-pnl" step="0.01" required placeholder="Ex: 15, -6.50 ou 0" class="asrv-field__input">
+          <input type="number" id="form-pnl" step="0.01" required placeholder="Ex: 15, -6.50 ou 0" oninput="updateBreakEvenOutcomeVisibility()" class="asrv-field__input">
+        </div>
+
+        <div id="form-be-outcome-wrap" class="hidden">
+          <label for="form-be-outcome" class="asrv-field__label block mb-1">Depois de mover o stop para BE, o que aconteceu?</label>
+          <select id="form-be-outcome" class="asrv-field__input">
+            <option value="">Não informado</option>
+            <option value="sl">BE → SL · O preço voltou e atingiu o stop</option>
+            <option value="tp">BE → TP · O preço seguiu até o alvo</option>
+          </select>
         </div>
 
         <div>
@@ -915,10 +935,12 @@
       sessions: 'Sessões de mercado',
       weekdays: 'Análise por dia da semana',
       assets: 'Desempenho por ativo',
-      equity: 'Evolução do resultado'
+      equity: 'Evolução do saldo',
+      balance: 'Saldo total'
     };
     const dashboardCardDefaults = [
       { id: 'goal', visible: true, size: 1 },
+      { id: 'balance', visible: true, size: 1 },
       { id: 'activity', visible: true, size: 1 },
       { id: 'recovery', visible: true, size: 1 },
       { id: 'winLoss', visible: true, size: 1 },
@@ -935,6 +957,8 @@
     let dashboardLayout = readDashboardLayout();
     let dashboardDraggingCard = null;
     let dashboardEquityChartInstance = null;
+    let dashboardEquityPeriod = 'day';
+    let dashboardDetailsTab = 'best';
     let usdBrlQuote;
     let quoteUnavailable = false;
     let quoteTimer;
@@ -1057,7 +1081,7 @@
             lots: Number(t.lots) || 0,
             pnl: Number(t.pnl) || 0,
             risk_reward: Number.isFinite(Number(t.risk_reward)) && Number(t.risk_reward) > 0 ? Number(t.risk_reward) : null,
-            notes: typeof t.notes === 'string' ? t.notes : '',
+            ...(() => { const decoded = decodeBreakEvenOutcomeFromNotes(t.notes); return { notes: decoded.notes, breakEvenOutcome: (t.breakEvenOutcome === 'sl' || t.breakEvenOutcome === 'tp') ? t.breakEvenOutcome : decoded.breakEvenOutcome || null }; })(),
             screenshot_path: typeof t.screenshot_path === 'string' ? t.screenshot_path : ''
           };
         });
@@ -1278,7 +1302,7 @@
             lots: Number(t.lots) || 0,
             pnl: Number(t.pnl) || 0,
             risk_reward: t.risk_reward ?? null,
-            notes: t.notes || '',
+            notes: encodeBreakEvenOutcomeInNotes(t.notes, t.breakEvenOutcome),
             screenshot_path: t.screenshot_path || '',
           }, { onConflict: 'user_id,id' });
           if (error) throw error;
@@ -1741,6 +1765,30 @@
 
     function setBreakEvenInput() {
       document.getElementById('form-pnl').value = 0;
+      updateBreakEvenOutcomeVisibility();
+    }
+
+    function updateBreakEvenOutcomeVisibility() {
+      const rawPnl = document.getElementById('form-pnl')?.value || '';
+      const pnl = Number(rawPnl);
+      const visible = rawPnl.trim() !== '' && Number.isFinite(pnl) && isBreakEven(pnl);
+      const wrap = document.getElementById('form-be-outcome-wrap');
+      if (wrap) wrap.classList.toggle('hidden', !visible);
+      if (!visible) {
+        const select = document.getElementById('form-be-outcome');
+        if (select) select.value = '';
+      }
+    }
+
+    function decodeBreakEvenOutcomeFromNotes(value) {
+      const notes = String(value || '');
+      const match = /\n?\[\[ASRV_BE_OUTCOME:(sl|tp)\]\]\s*$/.exec(notes);
+      return match ? { notes: notes.slice(0, match.index).trimEnd(), breakEvenOutcome: match[1] } : { notes };
+    }
+
+    function encodeBreakEvenOutcomeInNotes(value, outcome) {
+      const clean = decodeBreakEvenOutcomeFromNotes(value).notes.trimEnd();
+      return outcome === 'sl' || outcome === 'tp' ? clean + (clean ? '\n' : '') + '[[ASRV_BE_OUTCOME:' + outcome + ']]' : clean;
     }
 
     function isWeekend(date) {
@@ -2063,6 +2111,8 @@ function parseSimulationNumber(value) {
       document.getElementById('modal-submit-btn').innerText = 'Salvar Operação';
       document.getElementById('form-date').value = formatShortDate(getLocalDateStr());
       document.getElementById('form-session').value = 'day';
+      document.getElementById('form-be-outcome').value = '';
+      updateBreakEvenOutcomeVisibility();
       modalShot = { dataUrl: null, removed: false, existingId: '' };
       renderModalShot();
       document.getElementById('trade-modal').classList.remove('hidden');
@@ -2083,6 +2133,8 @@ function parseSimulationNumber(value) {
       document.getElementById('form-pnl').value = trade.pnl;
       document.getElementById('form-risk-reward').value = String(trade.risk_reward ?? '').replace('.', ',');
       document.getElementById('form-notes').value = trade.notes || '';
+      document.getElementById('form-be-outcome').value = trade.breakEvenOutcome || '';
+      updateBreakEvenOutcomeVisibility();
 
       modalShot = { dataUrl: null, removed: false, existingId: String(trade.id) };
       renderModalShot();
@@ -2094,6 +2146,8 @@ function parseSimulationNumber(value) {
       document.getElementById('trade-form').reset();
       document.getElementById('form-edit-id').value = '';
       document.getElementById('form-risk-reward').value = '';
+      document.getElementById('form-be-outcome').value = '';
+      updateBreakEvenOutcomeVisibility();
       modalShot = { dataUrl: null, removed: false, existingId: '' };
       renderModalShot();
     }
@@ -2129,6 +2183,8 @@ function parseSimulationNumber(value) {
         return;
       }
       const notes = document.getElementById('form-notes').value;
+      const selectedBeOutcome = document.getElementById('form-be-outcome').value;
+      const breakEvenOutcome = isBreakEven(pnl) && (selectedBeOutcome === 'sl' || selectedBeOutcome === 'tp') ? selectedBeOutcome : null;
       if (!Number.isFinite(pnl) || !Number.isFinite(lots) || lots <= 0 || !asset.trim()) {
         alert('Preencha ativo, lotes e resultado.');
         return;
@@ -2137,7 +2193,7 @@ function parseSimulationNumber(value) {
       const addsToDay = previous?.date !== date;
       const tradesOnDate = trades.filter(t => t.date === date && t.id !== editId);
       const limit = lossLimitOn(date, editId);
-      const savedTrade = { id: previous?.id ?? newTradeId(), date, asset, type, session, lots, pnl, risk_reward: riskReward, notes,
+      const savedTrade = { id: previous?.id ?? newTradeId(), date, asset, type, session, lots, pnl, risk_reward: riskReward, notes, breakEvenOutcome,
         screenshot_path: previous?.screenshot_path ?? '' };
 
       if (modalShot.dataUrl && !cloudEnabled()) {
@@ -2412,6 +2468,12 @@ function parseSimulationNumber(value) {
     }
 
     function dashboardCardHtml(id, stats, list, openingBalance, currentCapital, range, today) {
+      if (id === 'balance') {
+        const totalPnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
+        return dashboardPanel('Saldo total', 'Resumo do capital inicial e do resultado acumulado no diário inteiro.',
+          '<div class="rounded-lg bg-gray-900/70 p-3"><p class="text-xs text-slate-400">Capital atual</p><p class="mt-1 text-2xl font-bold text-emerald-200">' + dashboardMoney(currentCapital) + '</p></div><div class="grid grid-cols-2 gap-3">' +
+          dashboardMetric('Capital inicial', dashboardMoney(initialBalance)) + dashboardMetric('Resultado acumulado', dashboardSignedMoney(totalPnl), dashboardTone(totalPnl)) + '</div>');
+      }
       if (id === 'goal') {
         const goal = Number(dashboardGoal);
         const hasGoal = Number.isFinite(goal) && goal > 0;
@@ -2488,8 +2550,9 @@ function parseSimulationNumber(value) {
           ).join('') : '<p class="py-4 text-center text-sm text-slate-500">Sem operações neste período.</p>') + '</div>');
       }
       if (id === 'equity') {
-        return dashboardPanel('Evolução do resultado', 'Curva acumulada de ganhos e perdas do recorte selecionado; começa em zero.',
-          isValueHidden ? '<p class="py-8 text-center text-sm text-slate-500">Valores ocultos</p>' : '<div class="h-64"><canvas id="dash-equity-chart"></canvas></div>');
+        return dashboardPanel('Evolução do saldo', 'A curva começa no capital de abertura do período e soma os resultados das operações.',
+          '<label class="block max-w-48 text-xs text-slate-400">Visualização<select id="dash-equity-period" class="mt-1 w-full rounded-lg border border-brand-border bg-gray-900 px-3 py-2 text-sm text-white" onchange="setDashboardEquityPeriod(this.value)"><option value="day" ' + (dashboardEquityPeriod === 'day' ? 'selected' : '') + '>Diário</option><option value="week" ' + (dashboardEquityPeriod === 'week' ? 'selected' : '') + '>Semanal</option><option value="month" ' + (dashboardEquityPeriod === 'month' ? 'selected' : '') + '>Mensal</option></select></label>' +
+          (isValueHidden ? '<p class="py-8 text-center text-sm text-slate-500">Valores ocultos</p>' : '<div class="h-64"><canvas id="dash-equity-chart"></canvas></div>'));
       }
       return '';
     }
@@ -2547,6 +2610,17 @@ function parseSimulationNumber(value) {
       const currentCapital = initialBalance + trades.reduce((sum, t) => sum + t.pnl, 0);
       const filterCount = document.getElementById('dash-filter-count');
       if (filterCount) filterCount.textContent = filtered.length + ' operações encontradas' + (range.start || range.end ? ' no período selecionado.' : '.');
+      const beTrades = filtered.filter(t => isBreakEven(t.pnl));
+      const beToStop = beTrades.filter(t => t.breakEvenOutcome === 'sl').length;
+      const beToTake = beTrades.filter(t => t.breakEvenOutcome === 'tp').length;
+      const beUnknown = beTrades.length - beToStop - beToTake;
+      const beSummary = document.getElementById('dash-be-summary');
+      if (beSummary) beSummary.innerHTML = [
+        dashboardSummaryTile('Total BE', String(beTrades.length), 'Operações classificadas como breakeven', 'text-amber-300'),
+        dashboardSummaryTile('BE → SL', String(beToStop), 'O preço voltou e atingiu o stop', 'text-rose-300'),
+        dashboardSummaryTile('BE → TP', String(beToTake), 'O preço seguiu até o alvo', 'text-emerald-300'),
+        dashboardSummaryTile('Não informado', String(beUnknown), 'Registros antigos ou sem classificação')
+      ].join('');
       const summary = document.getElementById('dash-summary');
       if (summary) summary.innerHTML = [
         dashboardSummaryTile('Operações', String(stats.total), stats.wins + ' Win · ' + stats.losses + ' Loss · ' + stats.breakEvens + ' BE'),
@@ -2563,27 +2637,67 @@ function parseSimulationNumber(value) {
           '<div class="asrv-card text-center text-sm text-slate-400 md:col-span-2 xl:col-span-4">Todos os cards estão ocultos. <button type="button" class="ml-2 text-blue-300" onclick="restoreDashboardLayout()">Restaurar dashboard</button></div>';
       }
       if (!document.getElementById('dash-customizer')?.classList.contains('hidden')) renderDashboardCustomizer();
-      renderDashboardEquityChart(filtered);
+      renderDashboardEquityChart(filtered, openingBalance);
+      renderDashboardDetails(filtered);
       const visibilityButton = document.getElementById('dash-toggle-values');
       if (visibilityButton) visibilityButton.textContent = isValueHidden ? 'Mostrar valores' : 'Ocultar valores';
     }
 
-    function renderDashboardEquityChart(list) {
+    function setDashboardEquityPeriod(value) {
+      dashboardEquityPeriod = ['day', 'week', 'month'].includes(value) ? value : 'day';
+      renderDashboard();
+    }
+
+    function renderDashboardEquityChart(list, openingBalance) {
       const ctx = document.getElementById('dash-equity-chart')?.getContext('2d');
       if (!ctx || isValueHidden) {
         if (dashboardEquityChartInstance) { dashboardEquityChartInstance.destroy(); dashboardEquityChartInstance = null; }
         return;
       }
       if (dashboardEquityChartInstance) dashboardEquityChartInstance.destroy();
-      const ordered = [...list].sort((a, b) => a.date.localeCompare(b.date));
-      let pnl = 0;
-      const labels = ['Início'], values = [0];
-      ordered.forEach((trade, index) => { pnl += trade.pnl; labels.push(String(index + 1)); values.push(pnl); });
+      const grouped = new Map();
+      [...list].sort((a, b) => a.date.localeCompare(b.date)).forEach(trade => {
+        const key = dashboardEquityPeriod === 'month' ? trade.date.slice(0, 7) : dashboardEquityPeriod === 'week' ? dashboardWeekStart(trade.date) : trade.date;
+        grouped.set(key, (grouped.get(key) || 0) + trade.pnl);
+      });
+      let balance = openingBalance;
+      const labels = ['Início'], values = [openingBalance];
+      [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b)).forEach(([key, pnl]) => {
+        balance += pnl;
+        labels.push(dashboardEquityPeriod === 'month' ? key : formatShortDate(key));
+        values.push(balance);
+      });
       dashboardEquityChartInstance = new Chart(ctx, {
         type: 'line',
         data: { labels, datasets: [{ data: values, borderColor: '#a7dccb', backgroundColor: 'rgba(16,185,129,.12)', fill: true, borderWidth: 2.5, tension: .25, pointRadius: values.length > 30 ? 0 : 3 }] },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#9698ae' }, grid: { color: '#2e3142' } }, y: { ticks: { color: '#9698ae' }, grid: { color: '#2e3142' } } } }
       });
+    }
+
+    function setDashboardDetailsTab(tab) {
+      dashboardDetailsTab = ['best', 'worst', 'triggers'].includes(tab) ? tab : 'best';
+      renderDashboard();
+    }
+
+    function renderDashboardDetails(list) {
+      const target = document.getElementById('dash-details-content');
+      if (!target) return;
+      const tabs = ['best', 'worst', 'triggers'];
+      tabs.forEach(key => {
+        const button = document.getElementById('dash-details-' + key);
+        const active = dashboardDetailsTab === key;
+        if (button) {
+          button.setAttribute('aria-selected', String(active));
+          button.className = 'rounded-md px-3 py-2 text-xs font-semibold ' + (active ? (key === 'best' ? 'bg-emerald-900/60 text-emerald-200' : key === 'worst' ? 'bg-rose-900/50 text-rose-200' : 'bg-violet-900/50 text-violet-200') : 'text-slate-300');
+        }
+      });
+      if (dashboardDetailsTab === 'triggers') {
+        const items = [...list].filter(t => String(t.notes || '').trim()).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+        target.innerHTML = items.length ? '<div class="space-y-2">' + items.map(t => '<article class="rounded-lg border border-brand-border bg-gray-900/70 p-3"><div class="flex flex-wrap items-center justify-between gap-2"><p class="font-semibold text-white">' + dashboardEscape(t.asset) + ' · ' + (t.type === 'Compra' ? 'Long' : 'Short') + ' · ' + sessionLabel(t.session) + '</p><span class="text-sm font-semibold ' + dashboardTone(t.pnl) + '">' + dashboardSignedMoney(t.pnl) + '</span></div><p class="mt-1 text-xs text-slate-500">' + formatShortDate(t.date) + ' · Estratégia / gatilho registrado</p><p class="mt-2 whitespace-pre-wrap text-sm text-slate-300">' + dashboardEscape(t.notes) + '</p>' + (!isValueHidden && screenshotUrls[t.id] ? '<a class="mt-2 inline-block text-xs font-semibold text-blue-300" href="' + dashboardEscape(screenshotUrls[t.id]) + '" target="_blank" rel="noopener noreferrer">Ver print da operação</a>' : '') + '</article>').join('') + '</div>' : '<p class="py-6 text-center text-sm text-slate-500">Nenhuma operação tem estratégia ou gatilho anotado neste filtro.</p>';
+        return;
+      }
+      const rows = [...list].filter(t => !isBreakEven(t.pnl)).sort((a, b) => dashboardDetailsTab === 'best' ? b.pnl - a.pnl : a.pnl - b.pnl).slice(0, 5);
+      target.innerHTML = rows.length ? '<div class="overflow-x-auto"><table class="w-full min-w-[720px] border-collapse text-left text-sm"><thead><tr class="border-b border-brand-border text-xs text-slate-400"><th class="px-3 py-3">#</th><th class="px-3 py-3">Ativo</th><th class="px-3 py-3">Direção</th><th class="px-3 py-3">Sessão</th><th class="px-3 py-3">Data</th><th class="px-3 py-3 text-right">Resultado</th><th class="px-3 py-3">R/R</th><th class="px-3 py-3">Print</th></tr></thead><tbody>' + rows.map((t, index) => '<tr class="border-b border-brand-border last:border-0"><td class="px-3 py-3 text-slate-500">' + (index + 1) + '</td><td class="px-3 py-3 font-semibold text-white">' + dashboardEscape(t.asset) + '</td><td class="px-3 py-3 text-slate-300">' + (t.type === 'Compra' ? 'Long' : 'Short') + '</td><td class="px-3 py-3 text-slate-300">' + sessionLabel(t.session) + '</td><td class="px-3 py-3 text-slate-400">' + formatShortDate(t.date) + '</td><td class="px-3 py-3 text-right font-semibold ' + dashboardTone(t.pnl) + '">' + dashboardSignedMoney(t.pnl) + '</td><td class="px-3 py-3 text-slate-300">' + (t.risk_reward ? dashboardRR(t.risk_reward) : '—') + '</td><td class="px-3 py-3">' + (!isValueHidden && screenshotUrls[t.id] ? '<a href="' + dashboardEscape(screenshotUrls[t.id]) + '" target="_blank" rel="noopener noreferrer" class="text-blue-300">Ver imagem</a>' : '—') + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="py-6 text-center text-sm text-slate-500">Não há operações decididas neste filtro.</p>';
     }
 
     function clearDashboardFilters() {
